@@ -214,7 +214,6 @@ main { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px 24px; flex
   transition: border-color var(--gecis), background var(--gecis);
 }
 .kat i { font-style: normal; font-size: 1.25rem; width: 26px; text-align: center; flex: none; }
-.kat i .bayrak { display: inline-block; width: 24px; height: 16px; border-radius: 3px; vertical-align: middle; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); }
 .kat input:checked + span { border-color: var(--k); background: color-mix(in srgb, var(--k) 13%, var(--kart)); }
 .kat-karisik { --k: var(--kat-karisik); }
 .kat-turkiye { --k: var(--kat-turkiye); }

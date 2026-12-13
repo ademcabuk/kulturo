@@ -1,0 +1,103 @@
+const SURUM = "kulturo-v1";
+const KABUK = `${SURUM}-kabuk`;
+const VERI = `${SURUM}-veri`;
+
+const KABUK_DOSYALARI = [
+  "./",
+  "index.html",
+  "gizlilik.html",
+  "hakkinda.html",
+  "kullanim-kosullari.html",
+  "manifest.json",
+  "css/style.css",
+  "js/app.js",
+  "js/game.js",
+  "js/duel.js",
+  "js/storage.js",
+  "js/settings.js",
+  "fonts/Outfit-700.woff2",
+  "fonts/Nunito-400.woff2",
+  "fonts/Nunito-600.woff2",
+  "assets/favicon.svg",
+  "assets/icon-192.png",
+  "assets/icon-512.png",
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(
+    caches.open(KABUK)
+      .then((c) => Promise.allSettled(KABUK_DOSYALARI.map((u) => c.add(new Request(u, { cache: "reload" })))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((anahtarlar) => Promise.all(anahtarlar.filter((k) => !k.startsWith(SURUM)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (e) => {
+  const istek = e.request;
+  if (istek.method !== "GET") return;
+  const url = new URL(istek.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (istek.mode === "navigate") {
+    e.respondWith(
+      fetch(istek)
+        .then((yanit) => {
+          if (yanit.ok) {
+            const kopya = yanit.clone();
+            caches.open(KABUK).then((c) => c.put(url.pathname, kopya));
+          }
+          return yanit;
+        })
+        .catch(() =>
+          caches.match(url.pathname, { ignoreSearch: true })
+            .then((r) => r || caches.match("index.html"))
+            .then((r) => r || caches.match("./")),
+        ),
+    );
+    return;
+  }
+
+  if (url.pathname.includes("/data/") && url.pathname.endsWith(".json")) {
+    e.respondWith(
+      caches.open(VERI).then(async (c) => {
+        const onbellekte = await c.match(istek);
+        const ag = fetch(istek)
+          .then((yanit) => {
+            if (yanit.ok) c.put(istek, yanit.clone());
+            return yanit;
+          })
+          .catch(() => onbellekte);
+        if (onbellekte) {
+          e.waitUntil(ag.catch(() => {}));
+          return onbellekte;
+        }
+        return ag;
+      }),
+    );
+    return;
+  }
+
+  e.respondWith(
+    caches.open(KABUK).then(async (c) => {
+      const onbellekte = await c.match(istek, { ignoreSearch: true });
+      const ag = fetch(istek)
+        .then((yanit) => {
+          if (yanit.ok && yanit.type === "basic") c.put(istek, yanit.clone());
+          return yanit;
+        })
+        .catch(() => onbellekte);
+      if (onbellekte) {
+        e.waitUntil(ag.catch(() => {}));
+        return onbellekte;
+      }
+      return ag;
+    }),
+  );
+});

@@ -1,0 +1,492 @@
+import { ayarlariBaslat, ayarDegisince, ayarlar_, Ses, titret } from "./settings.js";
+import {
+  KATEGORI_ADLARI, ZORLUK_ADLARI, JOKER_SURE,
+  sorulariSec, TekOyun, Zamanlayici, zamanlayiciKaydet, rekorAnahtari, onYukle,
+} from "./game.js";
+import { Duello } from "./duel.js";
+import {
+  KATEGORILER, tercihOku, tercihYaz, gecmiseEkle, tekOyunKaydet, duelloKaydet, skorOku,
+} from "./storage.js";
+
+const $ = (id) => document.getElementById(id);
+const HARFLER = ["A", "B", "C", "D"];
+const EKRANLAR = ["giris", "oyun", "duello", "sonuc"];
+
+let tercih = tercihOku();
+let oyun = null;
+let zaman = null;
+let duello = null;
+let sonAyar = null;
+
+function ekranGoster(ad) {
+  for (const e of EKRANLAR) {
+    const el = $("ekran-" + e);
+    const aktif = e === ad;
+    el.hidden = !aktif;
+    el.classList.toggle("aktif", aktif);
+  }
+  document.body.classList.toggle("oyunda", ad !== "giris");
+  document.body.classList.toggle("duelloda", ad === "duello");
+  window.scrollTo(0, 0);
+}
+
+const form = $("kurulum");
+
+function formuDoldur(t) {
+  form.querySelector(`input[name="mod"][value="${t.mod}"]`).checked = true;
+  form.querySelectorAll('input[name="kategori"]').forEach((c) => { c.checked = t.kategoriler.includes(c.value); });
+  form.karisik.checked = t.kategoriler.length === KATEGORILER.length;
+  const sayi = form.querySelector(`input[name="sayi"][value="${t.sayi}"]`);
+  if (sayi) sayi.checked = true;
+  const z = form.querySelector(`input[name="zorluk"][value="${t.zorluk}"]`);
+  if (z) z.checked = true;
+  form.ad1.value = t.ad1;
+  form.ad2.value = t.ad2;
+  modDegisti();
+}
+
+function formuOku() {
+  const kategoriler = [...form.querySelectorAll('input[name="kategori"]:checked')].map((c) => c.value);
+  return {
+    mod: form.querySelector('input[name="mod"]:checked')?.value || "tek",
+    kategoriler,
+    sayi: Number(form.querySelector('input[name="sayi"]:checked')?.value || 10),
+    zorluk: form.querySelector('input[name="zorluk"]:checked')?.value || "karisik",
+    ad1: form.ad1.value.trim().slice(0, 16),
+    ad2: form.ad2.value.trim().slice(0, 16),
+  };
+}
+
+function modDegisti() {
+  const duelloMu = form.querySelector('input[name="mod"]:checked')?.value === "duello";
+  $("isimler").hidden = !duelloMu;
+  $("basla").textContent = duelloMu ? "Düelloyu Başlat" : "Oyunu Başlat";
+}
+
+form.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.name === "mod") modDegisti();
+  if (el.name === "karisik") {
+    form.querySelectorAll('input[name="kategori"]').forEach((c) => { c.checked = el.checked; });
+    if (!el.checked) form.querySelector('input[name="kategori"][value="turkiye"]').checked = true;
+  }
+  if (el.name === "kategori") {
+    const hepsi = [...form.querySelectorAll('input[name="kategori"]')].every((c) => c.checked);
+    form.karisik.checked = hepsi;
+  }
+  $("kurulum-hata").textContent = "";
+  urlGuncelle(formuOku());
+});
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  Ses.hazirla();
+  const t = formuOku();
+  if (!t.kategoriler.length) {
+    $("kurulum-hata").textContent = "En az bir kategori seçmelisin.";
+    return;
+  }
+  tercih = t;
+  tercihYaz(t);
+  oyunuBaslat(t);
+});
+
+function urlOku() {
+  const p = new URLSearchParams(location.search);
+  const t = { ...tercih };
+  let degisti = false;
+  const kat = (p.get("kategori") || "").toLocaleLowerCase("tr");
+  if (kat === "karisik" || kat === "hepsi") { t.kategoriler = [...KATEGORILER]; degisti = true; }
+  else if (kat) {
+    const liste = kat.split(",").filter((k) => KATEGORILER.includes(k));
+    if (liste.length) { t.kategoriler = liste; degisti = true; }
+  }
+  const mod = p.get("mod");
+  if (mod === "duello" || mod === "tek") { t.mod = mod; degisti = true; }
+  const z = p.get("zorluk");
+  if (["kolay", "orta", "zor", "karisik"].includes(z)) { t.zorluk = z; degisti = true; }
+  const sayi = Number(p.get("sayi"));
+  if ([10, 15, 20, 25].includes(sayi)) { t.sayi = sayi; degisti = true; }
+  return { t, degisti };
+}
+
+function urlGuncelle(t) {
+  try {
+    const p = new URLSearchParams();
+    if (t.mod === "duello") p.set("mod", "duello");
+    if (t.kategoriler.length === KATEGORILER.length) p.set("kategori", "karisik");
+    else if (t.kategoriler.length) p.set("kategori", t.kategoriler.join(","));
+    const q = p.toString();
+    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+  } catch {}
+}
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-kategori], a[data-mod]");
+  if (!a) return;
+  e.preventDefault();
+  const t = formuOku();
+  if (a.dataset.kategori) t.kategoriler = a.dataset.kategori === "karisik" ? [...KATEGORILER] : [a.dataset.kategori];
+  if (a.dataset.mod) t.mod = a.dataset.mod;
+  formuDoldur({ ...tercih, ...t });
+  urlGuncelle(t);
+  ekranGoster("giris");
+  $("kurulum").scrollIntoView({ behavior: ayarlar_().azHareket ? "auto" : "smooth", block: "start" });
+  $("basla").focus({ preventScroll: true });
+});
+
+async function oyunuBaslat(t) {
+  sonAyar = t;
+  const btn = $("basla");
+  btn.disabled = true;
+  btn.textContent = "Sorular hazırlanıyor…";
+  try {
+    const { sorular, yedek } = await sorulariSec({
+      kategoriler: t.kategoriler, zorluk: t.zorluk, sayi: t.sayi, yedekSayi: t.mod === "tek" ? 4 : 0,
+    });
+    if (sorular.length < Math.min(t.sayi, 5)) throw new Error("Yetersiz soru");
+    if (t.mod === "duello") duelloBaslat(t, sorular);
+    else tekBaslat(t, sorular, yedek);
+  } catch (err) {
+    $("kurulum-hata").textContent = navigator.onLine === false
+      ? "İnternet yok ve bu kategori daha önce indirilmemiş. Bağlanınca tekrar dene."
+      : "Sorular yüklenemedi. Sayfayı yenileyip tekrar dener misin?";
+    ekranGoster("giris");
+  } finally {
+    btn.disabled = false;
+    modDegisti();
+  }
+}
+
+function tekBaslat(t, sorular, yedek) {
+  oyun = new TekOyun({ sorular, yedek, sure: ayarlar_().sure });
+  $("puan").textContent = "0";
+  $("sure-kutu").classList.toggle("kapali", oyun.sure === 0);
+  ekranGoster("oyun");
+  soruGoster();
+}
+
+function soruGoster() {
+  const s = oyun.mevcut;
+  const n = oyun.sorular.length;
+  $("soru-sira").textContent = `${oyun.indeks + 1} / ${n}`;
+  $("ilerleme").style.width = `${(oyun.indeks / n) * 100}%`;
+  const rozet = $("soru-rozet");
+  rozet.textContent = `${KATEGORI_ADLARI[s.kategori]} · ${ZORLUK_ADLARI[s.zorluk]}`;
+  rozet.style.setProperty("--k", `var(--kat-${s.kategori})`);
+  $("soru-metin").textContent = s.soru;
+  $("geri-bildirim").hidden = true;
+
+  const kutu = $("secenekler");
+  kutu.replaceChildren(...s.secenekler.map((metin, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "secenek";
+    b.dataset.indeks = String(i);
+    const h = document.createElement("span");
+    h.className = "harf";
+    h.textContent = HARFLER[i];
+    h.setAttribute("aria-hidden", "true");
+    const m = document.createElement("span");
+    m.textContent = metin;
+    b.setAttribute("aria-label", `${HARFLER[i]} şıkkı: ${metin}`);
+    b.append(h, m);
+    return b;
+  }));
+
+  zaman?.durdur();
+  zaman = new Zamanlayici(oyun.sure, sureCiz, () => cevapIsle(-1));
+  zamanlayiciKaydet(zaman);
+  sureCiz(oyun.sure, 1);
+  zaman.baslat();
+  jokerleriGuncelle();
+  $("soru-metin").focus({ preventScroll: true });
+}
+
+let sonTik = 0;
+function sureCiz(kalan, oran) {
+  const dolu = $("sure");
+  dolu.style.transform = `scaleX(${oran})`;
+  dolu.classList.toggle("az", kalan <= 5 && oyun.sure > 0);
+  const sn = Math.ceil(kalan);
+  $("sure-yazi").textContent = String(sn);
+  if (kalan > 0 && sn <= 5 && sn !== sonTik) { sonTik = sn; Ses.tik(); }
+  if (sn > 5) sonTik = 0;
+}
+
+$("secenekler").addEventListener("click", (e) => {
+  const b = e.target.closest(".secenek");
+  if (!b || b.disabled) return;
+  cevapIsle(Number(b.dataset.indeks));
+});
+
+function cevapIsle(secim) {
+  if (!oyun || oyun.cevaplandi) return;
+  const oran = zaman && zaman.aktif ? zaman.kalan / zaman.toplam : 0;
+  zaman?.durdur();
+  const r = oyun.cevapla(secim, oran);
+  if (!r) return;
+  const butonlar = [...$("secenekler").children];
+  butonlar.forEach((b, i) => {
+    b.disabled = true;
+    if (i === r.dogruIndeks) b.classList.add("dogru");
+    else if (i === secim) b.classList.add("yanlis");
+  });
+  jokerleriGuncelle();
+
+  const gb = $("geri-bildirim");
+  const s = oyun.mevcut;
+  gb.classList.toggle("olumlu", r.dogruMu);
+  gb.classList.toggle("olumsuz", !r.dogruMu);
+  if (r.dogruMu) {
+    $("gb-baslik").textContent = r.seri >= 3 ? `Doğru! +${r.kazanc} puan · ${r.seri} seri 🔥` : `Doğru! +${r.kazanc} puan`;
+    const p = $("puan");
+    p.textContent = String(oyun.puan);
+    p.parentElement.classList.remove("artti");
+    void p.parentElement.offsetWidth;
+    p.parentElement.classList.add("artti");
+    Ses.dogru();
+    titret(30);
+  } else {
+    $("gb-baslik").textContent = secim === -1
+      ? `Süre doldu! Doğru cevap: ${s.secenekler[s.dogru]}`
+      : `Yanlış. Doğru cevap: ${s.secenekler[s.dogru]}`;
+    if (secim === -1) Ses.sureBitti(); else Ses.yanlis();
+    titret([40, 40, 40]);
+  }
+  const acik = ayarlar_().aciklama ? s.aciklama : "";
+  $("gb-aciklama").textContent = acik;
+  $("gb-aciklama").hidden = !acik;
+  $("sonraki").textContent = oyun.indeks + 1 >= oyun.sorular.length ? "Sonuçları Gör" : "Sonraki Soru";
+  gb.hidden = false;
+  $("sonraki").focus({ preventScroll: true });
+  gb.scrollIntoView({ block: "nearest", behavior: ayarlar_().azHareket ? "auto" : "smooth" });
+}
+
+$("sonraki").addEventListener("click", () => {
+  if (!oyun) return;
+  oyun.sonraki();
+  if (oyun.bitti) tekBitir();
+  else soruGoster();
+});
+
+function jokerleriGuncelle() {
+  const kapali = !oyun || oyun.cevaplandi;
+  $("joker-yari").disabled = kapali || !oyun.jokerler.yari;
+  $("joker-pas").disabled = kapali || !oyun.jokerler.pas || !oyun.yedek.length;
+  $("joker-sure").disabled = kapali || !oyun.jokerler.sure || !zaman?.aktif;
+}
+
+$("joker-yari").addEventListener("click", () => {
+  const elenen = oyun?.yariYariya();
+  if (!elenen) return;
+  const butonlar = $("secenekler").children;
+  elenen.forEach((i) => { butonlar[i].disabled = true; butonlar[i].classList.add("elendi"); });
+  Ses.joker();
+  jokerleriGuncelle();
+});
+$("joker-pas").addEventListener("click", () => {
+  if (!oyun?.pas()) return;
+  Ses.joker();
+  soruGoster();
+});
+$("joker-sure").addEventListener("click", () => {
+  if (!oyun?.ekSure()) return;
+  zaman.ekle(JOKER_SURE);
+  Ses.joker();
+  jokerleriGuncelle();
+});
+
+document.addEventListener("keydown", (e) => {
+  if ($("ekran-oyun").hidden || !oyun || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  const tus = e.key.toLocaleLowerCase("tr");
+  const i = ["1", "2", "3", "4"].indexOf(tus) !== -1 ? Number(tus) - 1 : ["a", "b", "c", "d"].indexOf(tus);
+  if (i >= 0 && !oyun.cevaplandi) {
+    const b = $("secenekler").children[i];
+    if (b && !b.disabled) { e.preventDefault(); cevapIsle(i); }
+  }
+});
+
+$("oyun-cik").addEventListener("click", () => {
+  if (oyun && !oyun.bitti && oyun.kayit.length && !confirm("Oyundan çıkılsın mı? Bu oyunun puanı kaydedilmez.")) return;
+  zaman?.durdur();
+  oyun = null;
+  girisDon();
+});
+
+function tekBitir() {
+  zaman?.durdur();
+  $("ilerleme").style.width = "100%";
+  const t = sonAyar;
+  const toplam = oyun.sorular.length;
+  gecmiseEkle(oyun.sorulanlar());
+  const { rekor, onceki } = tekOyunKaydet(rekorAnahtari(t.kategoriler, t.zorluk, t.sayi), oyun.puan, oyun.dogruSayisi, toplam);
+  Ses.bitis();
+
+  const oran = oyun.dogruSayisi / toplam;
+  $("sonuc-ust").textContent = `${katMetni(t.kategoriler)} · ${ZORLUK_ADLARI[t.zorluk]} · ${toplam} soru`;
+  $("sonuc-baslik").textContent = oran === 1 ? "Kusursuz! 🏆" : oran >= 0.8 ? "Harika iş!" : oran >= 0.5 ? "Güzel oyun!" : "Bir tur daha?";
+  $("sonuc-skor").replaceChildren(
+    skorKutu(String(oyun.puan), "puan", rekor ? "lider" : ""),
+    skorKutu(`${oyun.dogruSayisi}/${toplam}`, "doğru"),
+    skorKutu(String(oyun.enUzunSeri), "en uzun seri"),
+  );
+  $("sonuc-detay").textContent = rekor
+    ? (onceki == null ? "Bu ayarlarla ilk rekorun kaydedildi." : `Yeni rekor! Önceki en iyi puanın ${onceki} idi.`)
+    : `Bu ayarlardaki rekorun: ${skorOku().rekorlar[rekorAnahtari(t.kategoriler, t.zorluk, t.sayi)]?.puan ?? "-"}`;
+
+  const yanlislar = oyun.kayit.filter((k) => !k.dogruMu);
+  const liste = $("yanlis-liste");
+  liste.replaceChildren(...yanlislar.map((k) => {
+    const li = document.createElement("li");
+    const b = document.createElement("b");
+    b.textContent = k.soru.soru;
+    const c = document.createElement("span");
+    c.className = "cvp";
+    c.textContent = "Doğru cevap: " + k.soru.secenekler[k.soru.dogru];
+    li.append(b, c);
+    if (k.soru.aciklama) {
+      const a = document.createElement("div");
+      a.className = "acik";
+      a.textContent = k.soru.aciklama;
+      li.append(a);
+    }
+    return li;
+  }));
+  $("gozden-gecir").hidden = !yanlislar.length;
+
+  paylasimMetni = `KültüRo'da ${katMetni(t.kategoriler)} kategorisinde ${toplam} sorudan ${oyun.dogruSayisi} tanesini bildim ve ${oyun.puan} puan topladım! Sen kaç yaparsın?`;
+  paylasimUrl = paylasimAdresi(t);
+  $("paylas-bilgi").textContent = "";
+  ekranGoster("sonuc");
+  $("sonuc-baslik").focus?.();
+  istatistikYaz();
+}
+
+function skorKutu(deger, etiket, ek = "") {
+  const d = document.createElement("div");
+  d.className = "skor-kutu " + ek;
+  const b = document.createElement("b");
+  b.textContent = deger;
+  const s = document.createElement("small");
+  s.textContent = etiket;
+  d.append(b, s);
+  return d;
+}
+
+function katMetni(k) {
+  return k.length === KATEGORILER.length ? "Karışık" : k.length === 1 ? KATEGORI_ADLARI[k[0]] : `${k.length} kategori`;
+}
+
+function duelloBaslat(t, sorular) {
+  const adlar = [t.ad1 || "Mavi", t.ad2 || "Turuncu"];
+  ekranGoster("duello");
+  duello = new Duello({
+    sorular,
+    adlar,
+    sure: ayarlar_().sure,
+    bitti: duelloBitir,
+  });
+  duello.baslat();
+}
+
+function duelloBitir(r) {
+  duello = null;
+  gecmiseEkle(r.sorular);
+  duelloKaydet();
+  const [p1, p2] = r.puan;
+  const kazanan = p1 === p2 ? -1 : p1 > p2 ? 0 : 1;
+  $("sonuc-ust").textContent = `Düello · ${katMetni(sonAyar.kategoriler)} · ${r.toplam} soru`;
+  $("sonuc-baslik").textContent = kazanan === -1 ? "Berabere! 🤝" : `${r.adlar[kazanan]} kazandı! 🏆`;
+  $("sonuc-skor").replaceChildren(
+    skorKutu(String(p1), r.adlar[0], "mavi" + (kazanan === 0 ? " lider" : "")),
+    skorKutu(String(p2), r.adlar[1], "turuncu" + (kazanan === 1 ? " lider" : "")),
+  );
+  const bos = r.toplam - r.dogru[0] - r.dogru[1];
+  $("sonuc-detay").textContent = `${r.adlar[0]}: ${r.dogru[0]} doğru · ${r.adlar[1]}: ${r.dogru[1]} doğru · Kimsenin bilemediği: ${bos}`;
+  $("gozden-gecir").hidden = true;
+  paylasimMetni = kazanan === -1
+    ? `KültüRo düellosunda ${p1}-${p2} berabere kaldık! Sıra sizde.`
+    : `KültüRo düellosunda ${r.adlar[kazanan]} ${Math.max(p1, p2)}-${Math.min(p1, p2)} kazandı! Sıra sizde.`;
+  paylasimUrl = paylasimAdresi(sonAyar);
+  $("paylas-bilgi").textContent = "";
+  ekranGoster("sonuc");
+  istatistikYaz();
+}
+
+$("duello-cik").addEventListener("click", () => {
+  duello?.temizle();
+  duello = null;
+  girisDon();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && duello && !document.querySelector("dialog[open]")) {
+    duello.temizle();
+    duello = null;
+    girisDon();
+  }
+});
+
+let paylasimMetni = "";
+let paylasimUrl = "";
+
+function paylasimAdresi(t) {
+  const u = new URL(location.pathname, location.origin);
+  if (t.mod === "duello") u.searchParams.set("mod", "duello");
+  u.searchParams.set("kategori", t.kategoriler.length === KATEGORILER.length ? "karisik" : t.kategoriler.join(","));
+  return u.toString();
+}
+
+$("paylas").addEventListener("click", async () => {
+  const bilgi = $("paylas-bilgi");
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "KültüRo", text: paylasimMetni, url: paylasimUrl });
+      return;
+    }
+    await navigator.clipboard.writeText(`${paylasimMetni} ${paylasimUrl}`);
+    bilgi.textContent = "Sonuç panoya kopyalandı.";
+  } catch (e) {
+    if (e?.name !== "AbortError") bilgi.textContent = "Paylaşım bu tarayıcıda desteklenmiyor.";
+  }
+});
+$("tekrar").addEventListener("click", () => { if (sonAyar) { Ses.hazirla(); oyunuBaslat(sonAyar); } });
+$("menuye-don").addEventListener("click", girisDon);
+
+function girisDon() {
+  ekranGoster("giris");
+  formuDoldur(tercih);
+  istatistikYaz();
+}
+
+function istatistikYaz() {
+  const s = skorOku();
+  const el = $("istatistik");
+  if (!s.oyun && !s.duello) { el.textContent = "Üyelik yok, reklam yok. Sadece sen ve sorular."; return; }
+  const parca = [];
+  if (s.oyun) parca.push(`${s.oyun} oyun`);
+  if (s.soru) parca.push(`%${Math.round((s.dogru / s.soru) * 100)} doğru`);
+  if (s.duello) parca.push(`${s.duello} düello`);
+  el.textContent = "Bu cihazda: " + parca.join(" · ");
+}
+
+function baslangic() {
+  ayarlariBaslat();
+  ayarDegisince(() => istatistikYaz());
+  const { t, degisti } = urlOku();
+  formuDoldur(t);
+  if (degisti) tercih = t;
+  istatistikYaz();
+  onYukle(t.kategoriler);
+
+  window.addEventListener("pageshow", (e) => { if (e.persisted) girisDon(); });
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+}
+
+baslangic();

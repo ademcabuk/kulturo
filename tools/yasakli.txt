@@ -1,0 +1,56 @@
+# --- Hakaret ve küfür ---
+salak
+aptal
+gerizekalı
+geri zekalı
+mal herif
+dangalak
+ahmak
+şerefsiz
+haysiyetsiz
+namussuz
+pezevenk
+orospu
+kahpe
+yavşak
+gavat
+puşt
+ibne
+siktir
+sikerim
+sikik
+amına
+amcık
+götveren
+göt herif
+yarrak
+yarak kafalı
+kaltak
+piç kurusu
+it oğlu
+eşek oğlu
+hıyar herif
+
+# --- Ayrımcı / nefret içeren ifadeler ---
+ırkçı söz
+aşağılık ırk
+pis yahudi
+pis ermeni
+pis kürt
+pis rum
+pis arap
+pis suriyeli
+zenci
+çingene pisliği
+sakat herif
+özürlü herif
+
+# --- Telif / marka taklidi riski taşıyan yarışma adları ---
+kim milyoner olmak ister
+kelime oyunu
+kahoot
+trivia crack
+quizup
+bilgi küpü
+jeopardy
+who wants to be a millionaire

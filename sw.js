@@ -1,4 +1,4 @@
-const SURUM = "kulturo-v2";
+const SURUM = "kulturo-v3";
 const KABUK = `${SURUM}-kabuk`;
 const VERI = `${SURUM}-veri`;
 
@@ -19,6 +19,7 @@ const KABUK_DOSYALARI = [
   "fonts/Nunito-400.woff2",
   "fonts/Nunito-600.woff2",
   "assets/favicon.svg",
+  "assets/bayrak-tr.svg",
   "assets/icon-192.png",
   "assets/icon-512.png",
 ];

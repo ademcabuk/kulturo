@@ -477,3 +477,18 @@ dialog::backdrop { background: rgb(20 19 42 / 55%); }
 :root.az-hareket *, :root.az-hareket *::before, :root.az-hareket *::after {
   animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important;
 }
+.kat-sayfa { border-top: 6px solid var(--k, var(--ana)); }
+.kat-sayfa[data-kat="turkiye"] { --k: var(--kat-turkiye); }
+.kat-sayfa[data-kat="dunya"] { --k: var(--kat-dunya); }
+.kat-sayfa[data-kat="hayvanlar-doga"] { --k: var(--kat-hayvanlar-doga); }
+.kat-sayfa[data-kat="insan-bilim"] { --k: var(--kat-insan-bilim); }
+.kat-sayfa[data-kat="deniz-gokyuzu"] { --k: var(--kat-deniz-gokyuzu); }
+.kat-cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.kat-cta .buton { text-decoration: none; }
+.ornek-sorular { padding-left: 1.4em; }
+.ornek-sorular > li { margin-bottom: 10px; }
+.ornek-sorular summary { cursor: pointer; font-weight: 600; color: var(--murekkep); }
+.secenek-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; }
+.secenek-liste li { padding: 4px 10px; border-radius: 10px; }
+.secenek-liste li.dogru { background: color-mix(in srgb, var(--k, var(--ana)) 18%, transparent); color: var(--murekkep); font-weight: 600; }
+.kat-diger { display: flex; flex-wrap: wrap; gap: 8px 16px; }

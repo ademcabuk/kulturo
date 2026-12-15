@@ -7,6 +7,7 @@ const TUSLAR = [
   ["7", "8", "9", "0"],
 ];
 const BEKLEME_MS = 2600;
+const ILK_BONUS = 0.5;
 
 export class Duello {
   constructor({ sorular, adlar, sure, bitti }) {
@@ -17,7 +18,8 @@ export class Duello {
     this.indeks = 0;
     this.puan = [0, 0];
     this.dogru = [0, 0];
-    this.kilit = [false, false];
+    this.secim = [null, null];
+    this.sira = [];
     this.cozuldu = false;
     this.zamanlayici = null;
     this.beklemeId = 0;
@@ -62,7 +64,8 @@ export class Duello {
 
   _soruGoster() {
     const s = this.sorular[this.indeks];
-    this.kilit = [false, false];
+    this.secim = [null, null];
+    this.sira = [];
     this.cozuldu = false;
     this.siraEl.textContent = `${this.indeks + 1}/${this.sorular.length}`;
     this.yarilar.forEach((y) => y.classList.remove("kilitli", "kazandi", "kaybetti"));
@@ -94,7 +97,7 @@ export class Duello {
         this.sureEl.style.transform = `scaleX(${oran})`;
         this.sureEl.classList.toggle("az", kalan <= 5);
       },
-      () => this._coz(-1),
+      () => this._coz(true),
     );
     zamanlayiciKaydet(this.zamanlayici);
     this.sureEl.style.transform = "scaleX(1)";
@@ -124,50 +127,53 @@ export class Duello {
   }
 
   cevap(oyuncu, secim) {
-    if (this.cozuldu || this.kilit[oyuncu]) return;
-    const s = this.sorular[this.indeks];
-    const btn = this.el[oyuncu].sec.children[secim];
-    if (secim === s.dogru) {
-      const kazanc = TABAN_PUAN[s.zorluk];
-      this.puan[oyuncu] += kazanc;
-      this.dogru[oyuncu] += 1;
-      this.el[oyuncu].puan.textContent = String(this.puan[oyuncu]);
-      btn.classList.add("dogru");
-      this.yarilar[oyuncu].classList.add("kazandi");
-      this.el[oyuncu].durum.textContent = `Doğru! +${kazanc}`;
-      Ses.dogru();
-      titret(30);
-      this._coz(oyuncu);
-    } else {
-      this.kilit[oyuncu] = true;
-      btn.classList.add("yanlis");
-      this.yarilar[oyuncu].classList.add("kilitli", "kaybetti");
-      this.el[oyuncu].durum.textContent = "Yanlış! Bu soruda kilitlendin.";
-      Ses.yanlis();
-      titret([40, 40, 40]);
-      if (this.kilit[0] && this.kilit[1]) this._coz(-2);
-    }
+    if (this.cozuldu || this.secim[oyuncu] !== null) return;
+    this.secim[oyuncu] = secim;
+    this.sira.push(oyuncu);
+    const e = this.el[oyuncu];
+    [...e.sec.children].forEach((b, i) => { b.disabled = true; if (i === secim) b.classList.add("secildi"); });
+    this.yarilar[oyuncu].classList.add("kilitli");
+    e.durum.textContent = this.sira.length === 1 ? "Cevabın alındı, rakip bekleniyor." : "Cevabın alındı.";
+    titret(20);
+    if (this.secim[0] !== null && this.secim[1] !== null) this._coz(false);
   }
 
-  _coz(kazanan) {
+  _coz(sureDoldu) {
     if (this.cozuldu) return;
     this.cozuldu = true;
     this.zamanlayici?.durdur();
     const s = this.sorular[this.indeks];
-    if (kazanan === -1) Ses.sureBitti();
+    const taban = TABAN_PUAN[s.zorluk];
+    const ilk = this.sira.find((o) => this.secim[o] === s.dogru);
+    const ac = ayarlar_().aciklama && s.aciklama ? ` ${s.aciklama}` : ` Doğru cevap: ${s.secenekler[s.dogru]}.`;
+    let biriBildi = false;
 
     this.el.forEach((e, o) => {
+      const secilen = this.secim[o];
+      const dogruMu = secilen === s.dogru;
       [...e.sec.children].forEach((b, i) => {
         b.disabled = true;
+        b.classList.remove("secildi");
         if (i === s.dogru) b.classList.add("dogru");
+        else if (i === secilen) b.classList.add("yanlis");
       });
-      if (o !== kazanan) {
-        const ac = ayarlar_().aciklama && s.aciklama ? s.aciklama : `Doğru cevap: ${s.secenekler[s.dogru]}`;
-        if (kazanan >= 0) e.durum.textContent = `${this.adlar[kazanan]} bildi. ${ac}`;
-        else if (kazanan === -1) e.durum.textContent = `Süre doldu. ${ac}`;
-        else e.durum.textContent = `İkiniz de yanıldınız. ${ac}`;
+      if (dogruMu) {
+        biriBildi = true;
+        const kazanc = o === ilk ? taban + Math.round(taban * ILK_BONUS) : taban;
+        this.puan[o] += kazanc;
+        this.dogru[o] += 1;
+        e.puan.textContent = String(this.puan[o]);
+        this.yarilar[o].classList.add("kazandi");
+        e.durum.textContent = o === ilk ? `Doğru ve ilk sen! +${kazanc}` : `Doğru! +${kazanc}`;
+      } else {
+        this.yarilar[o].classList.add("kaybetti");
+        e.durum.textContent = (secilen === null ? (sureDoldu ? "Süre doldu." : "Cevap vermedin.") : "Yanlış!") + ac;
       }
     });
+
+    if (biriBildi) { Ses.dogru(); titret(30); }
+    else if (sureDoldu) Ses.sureBitti();
+    else { Ses.yanlis(); titret([40, 40, 40]); }
 
     this.beklemeId = setTimeout(() => {
       this.indeks += 1;

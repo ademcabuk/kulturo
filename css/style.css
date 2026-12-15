@@ -492,3 +492,5 @@ dialog::backdrop { background: rgb(20 19 42 / 55%); }
 .secenek-liste li { padding: 4px 10px; border-radius: 10px; }
 .secenek-liste li.dogru { background: color-mix(in srgb, var(--k, var(--ana)) 18%, transparent); color: var(--murekkep); font-weight: 600; }
 .kat-diger { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.secenek.secildi { border-color: var(--ana); background: color-mix(in srgb, var(--ana) 16%, transparent); }
+.yari.kilitli .yari-secenekler .secenek.secildi { opacity: 1; }

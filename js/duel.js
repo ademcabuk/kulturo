@@ -9,6 +9,15 @@ const TUSLAR = [
 const BEKLEME_MS = 2600;
 const ILK_BONUS = 0.5;
 
+function karisikSira(n) {
+  const a = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 export class Duello {
   constructor({ sorular, adlar, sure, bitti }) {
     this.sorular = sorular;
@@ -70,19 +79,23 @@ export class Duello {
     this.siraEl.textContent = `${this.indeks + 1}/${this.sorular.length}`;
     this.yarilar.forEach((y) => y.classList.remove("kilitli", "kazandi", "kaybetti"));
 
+    const sira0 = karisikSira(s.secenekler.length);
+    let sira1 = karisikSira(s.secenekler.length);
+    while (sira1.indexOf(s.dogru) === sira0.indexOf(s.dogru)) sira1 = karisikSira(s.secenekler.length);
     this.el.forEach((e, o) => {
       e.soru.textContent = s.soru;
       e.durum.textContent = "";
-      e.sec.replaceChildren(...s.secenekler.map((metin, i) => {
+      e.sec.replaceChildren(...(o === 0 ? sira0 : sira1).map((i, konum) => {
+        const metin = s.secenekler[i];
         const b = document.createElement("button");
         b.type = "button";
         b.className = "secenek";
         b.dataset.oyuncu = String(o);
         b.dataset.indeks = String(i);
-        b.setAttribute("aria-label", `${this.adlar[o]}: ${HARFLER[i]} şıkkı, ${metin}`);
+        b.setAttribute("aria-label", `${this.adlar[o]}: ${HARFLER[konum]} şıkkı, ${metin}`);
         const h = document.createElement("span");
         h.className = "harf";
-        h.textContent = HARFLER[i];
+        h.textContent = HARFLER[konum];
         const m = document.createElement("span");
         m.textContent = metin;
         b.append(h, m);
@@ -120,7 +133,8 @@ export class Duello {
       const i = TUSLAR[o].indexOf(e.key);
       if (i !== -1) {
         e.preventDefault();
-        this.cevap(o, i);
+        const b = this.el[o].sec.children[i];
+        if (b) this.cevap(o, Number(b.dataset.indeks));
         return;
       }
     }
@@ -131,7 +145,7 @@ export class Duello {
     this.secim[oyuncu] = secim;
     this.sira.push(oyuncu);
     const e = this.el[oyuncu];
-    [...e.sec.children].forEach((b, i) => { b.disabled = true; if (i === secim) b.classList.add("secildi"); });
+    [...e.sec.children].forEach((b) => { b.disabled = true; if (Number(b.dataset.indeks) === secim) b.classList.add("secildi"); });
     this.yarilar[oyuncu].classList.add("kilitli");
     e.durum.textContent = this.sira.length === 1 ? "Cevabın alındı, rakip bekleniyor." : "Cevabın alındı.";
     titret(20);
@@ -151,7 +165,8 @@ export class Duello {
     this.el.forEach((e, o) => {
       const secilen = this.secim[o];
       const dogruMu = secilen === s.dogru;
-      [...e.sec.children].forEach((b, i) => {
+      [...e.sec.children].forEach((b) => {
+        const i = Number(b.dataset.indeks);
         b.disabled = true;
         b.classList.remove("secildi");
         if (i === s.dogru) b.classList.add("dogru");

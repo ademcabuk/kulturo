@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /tools/
+Disallow: /sunucu/
 
 Sitemap: https://kulturo.app/sitemap.xml

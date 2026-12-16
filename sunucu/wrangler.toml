@@ -1,7 +1,13 @@
 name = "kulturo"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
+
+# Şimdilik workers.dev adresi kullanılıyor. kulturo.app alan adı Cloudflare DNS'e
+# taşındığında aşağıdaki iki satırı açıp workers_dev'i false yap; ardından
+# js/sunucu.js ve index.html içindeki CSP adresini https://api.kulturo.app olarak değiştir.
 workers_dev = true
+# routes = [{ pattern = "api.kulturo.app", custom_domain = true }]
+# workers_dev = false
 
 [[durable_objects.bindings]]
 name = "SAYAC"
@@ -14,3 +20,23 @@ class_name = "Oda"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Sayac", "Oda"]
+
+[[ratelimits]]
+name = "RL_KOD"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "RL_ODA"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "RL_OLAY"
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "RL_PANEL"
+namespace_id = "1004"
+simple = { limit = 10, period = 60 }

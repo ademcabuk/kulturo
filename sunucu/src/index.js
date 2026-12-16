@@ -1,19 +1,28 @@
 import { DurableObject } from "cloudflare:workers";
+import SORULAR from "./sorular.js";
 
-const IZINLI = ["https://kulturo.app", "https://www.kulturo.app", "https://ademcabuk.github.io"];
+const IZINLI = ["https://kulturo.app", "https://www.kulturo.app"];
+const KATEGORILER = ["turkiye", "dunya", "hayvanlar-doga", "insan-bilim", "deniz-gokyuzu"];
+const ZORLUK_KISA = { k: "kolay", o: "orta", z: "zor" };
+const OLAY_MAKS = 512;
+const MAKS_AKTIF = 20000;
+const MAKS_KOD = 5000;
+const GIRIS_HAK = 5;
+const GIRIS_KILIT_MS = 15 * 60_000;
+const GUVENLIK = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
 const TABAN = { kolay: 10, orta: 20, zor: 30 };
 const ILK_BONUS = 0.5;
 const ARA_MS = 5000;
 const KOD_HARF = "ABCDEFGHJKLMNPRSTUVYZ23456789";
 
-function izinliMi(origin) {
+function izinliMi(origin, env) {
   if (!origin) return false;
   if (IZINLI.includes(origin)) return true;
-  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  return env?.YEREL === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }
 
-function cors(origin) {
-  return izinliMi(origin)
+function cors(origin, env) {
+  return izinliMi(origin, env)
     ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", Vary: "Origin" }
     : {};
 }
@@ -30,70 +39,115 @@ function sayacAl(env) {
   return env.SAYAC.get(env.SAYAC.idFromName("genel"));
 }
 
-function sifreDogruMu(istek, env) {
-  if (!env.PANEL_SIFRE) return false;
+async function ozet(metin) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(metin)));
+}
+
+async function sifreDogruMu(istek, env) {
   const h = istek.headers.get("Authorization") || "";
-  if (!h.startsWith("Basic ")) return false;
-  let cozulen = "";
-  try { cozulen = atob(h.slice(6)); } catch { return false; }
-  const sifre = cozulen.slice(cozulen.indexOf(":") + 1);
-  const a = new TextEncoder().encode(sifre);
-  const b = new TextEncoder().encode(env.PANEL_SIFRE);
-  if (a.length !== b.length) return false;
-  let fark = 0;
-  for (let i = 0; i < a.length; i++) fark |= a[i] ^ b[i];
+  let sifre = null;
+  if (h.startsWith("Basic ")) {
+    try {
+      const cozulen = new TextDecoder().decode(Uint8Array.from(atob(h.slice(6)), (c) => c.charCodeAt(0)));
+      const ayrac = cozulen.indexOf(":");
+      if (ayrac >= 0) sifre = cozulen.slice(ayrac + 1);
+    } catch {}
+  }
+  const a = await ozet("kulturo-panel:" + (sifre ?? ""));
+  const b = await ozet("kulturo-panel:" + (env.PANEL_SIFRE || ""));
+  let fark = sifre === null || !env.PANEL_SIFRE ? 1 : 0;
+  for (let i = 0; i < 32; i++) fark |= a[i] ^ b[i];
   return fark === 0;
 }
 
+async function ipAnahtari(istek) {
+  const ip = istek.headers.get("CF-Connecting-IP") || "yerel";
+  const h = await ozet("kulturo-ip:" + ip);
+  return [...h.slice(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function sinirIcinde(env, ad, anahtar) {
+  const rl = env[ad];
+  if (!rl?.limit) return true;
+  try { return (await rl.limit({ key: anahtar })).success; } catch { return true; }
+}
+
+function guvenli(yanit) {
+  if (yanit.status === 101 || yanit.webSocket) return yanit;
+  const y = new Response(yanit.body, yanit);
+  for (const [k, v] of Object.entries(GUVENLIK)) y.headers.set(k, v);
+  return y;
+}
+
+const cokFazla = (origin, env) => json({ hata: "çok fazla istek" }, 429, { "Retry-After": "60", ...cors(origin, env) });
+
 export default {
   async fetch(istek, env) {
+    return guvenli(await isle(istek, env));
+  },
+};
+
+async function isle(istek, env) {
     const url = new URL(istek.url);
     const origin = istek.headers.get("Origin");
     const yol = url.pathname;
 
-    if (istek.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+    if (istek.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin, env) });
 
     if (yol.startsWith("/oda/")) {
       if (istek.headers.get("Upgrade") !== "websocket") return json({ hata: "websocket gerekli" }, 426);
-      if (!izinliMi(origin)) return json({ hata: "izin yok" }, 403);
+      if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
       const kod = yol.slice(5).toUpperCase();
       if (!/^[A-Z0-9]{5}$/.test(kod)) return json({ hata: "geçersiz kod" }, 400);
+      if (!(await sinirIcinde(env, "RL_ODA", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      if (!(await sayacAl(env).kodVarMi(kod))) return json({ hata: "oda bulunamadı" }, 404);
       return env.ODA.get(env.ODA.idFromName(kod)).fetch(istek);
     }
 
     if (yol === "/kod" && istek.method === "POST") {
-      if (!izinliMi(origin)) return json({ hata: "izin yok" }, 403);
+      if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
+      if (!(await sinirIcinde(env, "RL_KOD", await ipAnahtari(istek)))) return cokFazla(origin, env);
       const s = sayacAl(env);
       for (let d = 0; d < 8; d++) {
         let kod = "";
         const r = crypto.getRandomValues(new Uint8Array(5));
         for (const x of r) kod += KOD_HARF[x % KOD_HARF.length];
-        if (await s.kodAyir(kod)) return json({ kod }, 200, cors(origin));
+        if (await s.kodAyir(kod)) return json({ kod }, 200, cors(origin, env));
       }
-      return json({ hata: "kod üretilemedi" }, 503, cors(origin));
+      return json({ hata: "kod üretilemedi" }, 503, cors(origin, env));
     }
 
     if (yol === "/olay" && istek.method === "POST") {
-      if (!izinliMi(origin)) return new Response(null, { status: 204 });
+      if (!izinliMi(origin, env)) return new Response(null, { status: 204 });
+      if (Number(istek.headers.get("Content-Length") || 0) > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
+      if (!(await sinirIcinde(env, "RL_OLAY", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      const govde = await istek.text();
+      if (govde.length > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
       let veri = {};
-      try { veri = JSON.parse(await istek.text()); } catch {}
+      try { veri = JSON.parse(govde); } catch {}
       await sayacAl(env).olay(veri);
-      return new Response(null, { status: 204, headers: cors(origin) });
+      return new Response(null, { status: 204, headers: cors(origin, env) });
     }
 
     if (yol === "/panel" || yol === "/panel/veri") {
-      if (!sifreDogruMu(istek, env)) {
+      const ip = await ipAnahtari(istek);
+      const sayac = sayacAl(env);
+      if (!(await sinirIcinde(env, "RL_PANEL", ip)) || (await sayac.girisKilitli(ip))) {
+        return new Response("Çok fazla deneme. Biraz sonra tekrar dene.", { status: 429, headers: { "Retry-After": "900", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
+      }
+      if (!(await sifreDogruMu(istek, env))) {
+        if (istek.headers.has("Authorization")) await sayac.girisHatasi(ip);
         return new Response("Giriş gerekli", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="KultuRo Panel", charset="UTF-8"', "Cache-Control": "no-store" } });
       }
+      await sayac.girisBasarili(ip);
       const veri = await sayacAl(env).ozet();
       if (yol === "/panel/veri") return json(veri);
-      return new Response(panelHtml(veri), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" } });
+      return new Response(panelHtml(veri), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
     }
 
     if (yol === "/") return new Response("KültüRo sunucusu", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     return json({ hata: "bulunamadı" }, 404);
-  },
-};
+}
 
 export class Sayac extends DurableObject {
   constructor(ctx, env) {
@@ -102,7 +156,28 @@ export class Sayac extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS gun (tarih TEXT PRIMARY KEY, ziyaret INTEGER DEFAULT 0, tek INTEGER DEFAULT 0, duello INTEGER DEFAULT 0, cevrimici INTEGER DEFAULT 0, soru INTEGER DEFAULT 0, dogru INTEGER DEFAULT 0, zirve INTEGER DEFAULT 0)`);
     this.aktif = new Map();
     this.kodlar = new Map();
+    this.girisler = new Map();
     this.odalar = 0;
+  }
+
+  async girisKilitli(ip) {
+    const g = this.girisler.get(ip);
+    return !!g && g.kilit > Date.now();
+  }
+
+  async girisHatasi(ip) {
+    const simdi = Date.now();
+    if (this.girisler.size > 5000) for (const [k, g] of this.girisler) if (g.kilit < simdi && simdi - g.son > GIRIS_KILIT_MS) this.girisler.delete(k);
+    const g = this.girisler.get(ip) || { n: 0, kilit: 0, son: 0 };
+    if (simdi - g.son > GIRIS_KILIT_MS) g.n = 0;
+    g.n += 1;
+    g.son = simdi;
+    if (g.n >= GIRIS_HAK) { g.kilit = simdi + GIRIS_KILIT_MS; g.n = 0; }
+    this.girisler.set(ip, g);
+  }
+
+  async girisBasarili(ip) {
+    this.girisler.delete(ip);
   }
 
   _temizle() {
@@ -122,6 +197,7 @@ export class Sayac extends DurableObject {
     if (tur === "nabiz") {
       const id = typeof v.id === "string" ? v.id.slice(0, 24) : "";
       if (!id) return;
+      if (!this.aktif.has(id) && this.aktif.size >= MAKS_AKTIF) return;
       if (v.yeni === true) this._artir("ziyaret");
       this.aktif.set(id, Date.now());
       const n = this.aktif.size;
@@ -129,13 +205,13 @@ export class Sayac extends DurableObject {
     } else if (tur === "ayril") {
       if (typeof v.id === "string") this.aktif.delete(v.id.slice(0, 24));
     } else if (tur === "tek") {
-      const soru = Math.max(0, Math.min(50, Number(v.soru) || 0));
-      const dogru = Math.max(0, Math.min(soru, Number(v.dogru) || 0));
+      const soru = Math.max(0, Math.min(50, Math.trunc(Number(v.soru)) || 0));
+      const dogru = Math.max(0, Math.min(soru, Math.trunc(Number(v.dogru)) || 0));
       this._artir("tek");
       this._artir("soru", soru);
       this._artir("dogru", dogru);
     } else if (tur === "duello") {
-      const soru = Math.max(0, Math.min(50, Number(v.soru) || 0));
+      const soru = Math.max(0, Math.min(50, Math.trunc(Number(v.soru)) || 0));
       this._artir("duello");
       this._artir("soru", soru);
     }
@@ -143,13 +219,18 @@ export class Sayac extends DurableObject {
 
   async kodAyir(kod) {
     this._temizle();
-    if (this.kodlar.has(kod)) return false;
+    if (this.kodlar.has(kod) || this.kodlar.size >= MAKS_KOD) return false;
     this.kodlar.set(kod, Date.now());
     return true;
   }
 
+  async kodVarMi(kod) {
+    this._temizle();
+    return this.kodlar.has(kod);
+  }
+
   async soruEkle(n) {
-    this._artir("soru", Math.max(0, Math.min(100, Number(n) || 0)));
+    this._artir("soru", Math.max(0, Math.min(100, Math.trunc(Number(n)) || 0)));
   }
 
   async odaDurum(fark) {
@@ -170,6 +251,7 @@ export class Oda extends DurableObject {
     super(ctx, env);
     this.env = env;
     this.oyuncular = [];
+    this.soketler = new Set();
     this.durum = "bos";
     this.zamanlayici = null;
   }
@@ -177,6 +259,14 @@ export class Oda extends DurableObject {
   async fetch(istek) {
     const [istemci, sunucu] = Object.values(new WebSocketPair());
     sunucu.accept();
+    if (this.soketler.size >= 2) {
+      try { sunucu.close(1008, "oda dolu"); } catch {}
+      return new Response(null, { status: 101, webSocket: istemci });
+    }
+    this.soketler.add(sunucu);
+    setTimeout(() => {
+      if (this.soketler.has(sunucu) && !this.oyuncular.some((o) => o.ws === sunucu)) this._reddet(sunucu, "Bağlantı zaman aşımına uğradı.");
+    }, 10_000);
     const kod = new URL(istek.url).pathname.slice(5).toUpperCase();
     this.kod = kod;
     sunucu.addEventListener("message", (e) => this._mesaj(sunucu, e.data));
@@ -187,6 +277,12 @@ export class Oda extends DurableObject {
 
   _gonder(ws, veri) {
     try { ws.send(JSON.stringify(veri)); } catch {}
+  }
+
+  _reddet(ws, mesaj) {
+    this._gonder(ws, { t: "hata", m: mesaj });
+    this.soketler.delete(ws);
+    try { ws.close(1008, "reddedildi"); } catch {}
   }
 
   _herkese(fn) {
@@ -208,13 +304,13 @@ export class Oda extends DurableObject {
   }
 
   _kur(ws, m) {
-    if (this.durum !== "bos") return this._gonder(ws, { t: "hata", m: "Bu oda kodu kullanımda. Yeni bir oda kur." });
-    const sorular = Array.isArray(m.sorular) ? m.sorular.slice(0, 25) : [];
-    const gecerli = sorular.every((s) => s && typeof s.id === "string" && s.id.length < 20 && Number.isInteger(s.dogru) && s.dogru >= 0 && s.dogru < 4 && TABAN[s.zorluk]);
-    if (sorular.length < 5 || !gecerli) return this._gonder(ws, { t: "hata", m: "Sorular hazırlanamadı." });
-    this.sorular = sorular;
+    if (this.durum !== "bos") return this._reddet(ws, "Bu oda kodu kullanımda. Yeni bir oda kur.");
+    const idler = Array.isArray(m.sorular) ? m.sorular.slice(0, 25).map((s) => (typeof s === "string" ? s : s?.id)) : [];
+    const gecerli = idler.every((id) => typeof id === "string" && Object.hasOwn(SORULAR, id)) && new Set(idler).size === idler.length;
+    if (idler.length < 5 || !gecerli) return this._reddet(ws, "Sorular hazırlanamadı.");
+    this.sorular = idler.map((id) => ({ id, dogru: SORULAR[id][0], zorluk: ZORLUK_KISA[SORULAR[id][1]] }));
     this.ayar = {
-      kategoriler: Array.isArray(m.ayar?.kategoriler) ? m.ayar.kategoriler.slice(0, 5).map(String) : [],
+      kategoriler: Array.isArray(m.ayar?.kategoriler) ? [...new Set(m.ayar.kategoriler.filter((k) => KATEGORILER.includes(k)))] : [],
       zorluk: String(m.ayar?.zorluk || "karisik").slice(0, 10),
       sure: Math.max(10, Math.min(30, Number(m.ayar?.sure) || 20)),
     };
@@ -225,8 +321,9 @@ export class Oda extends DurableObject {
   }
 
   _katil(ws, m) {
-    if (this.durum === "bos") return this._gonder(ws, { t: "hata", m: "Böyle bir oda bulunamadı. Kodu kontrol et." });
-    if (this.durum !== "bekliyor") return this._gonder(ws, { t: "hata", m: "Bu odada oyun zaten başladı." });
+    if (this.durum === "bos") return this._reddet(ws, "Böyle bir oda bulunamadı. Kodu kontrol et.");
+    if (this.durum !== "bekliyor") return this._reddet(ws, "Bu odada oyun zaten başladı.");
+    if (this.oyuncular.some((o) => o.ws === ws)) return;
     clearTimeout(this.zamanAsimi);
     this.oyuncular.push({ ws, ad: this._ad(m.ad, "Oyuncu 2"), puan: 0, dogru: 0 });
     this.durum = "oyun";
@@ -308,15 +405,17 @@ export class Oda extends DurableObject {
     clearTimeout(this.zamanlayici);
     clearTimeout(this.zamanAsimi);
     if (this.sayildi) { sayacAl(this.env).odaDurum(-1).catch(() => {}); this.sayildi = false; }
-    for (const o of this.oyuncular) {
-      if (mesaj) this._gonder(o.ws, { t: "hata", m: mesaj });
-      try { o.ws.close(1000, "bitti"); } catch {}
+    for (const ws of this.soketler) {
+      if (mesaj) this._gonder(ws, { t: "hata", m: mesaj });
+      try { ws.close(1000, "bitti"); } catch {}
     }
+    this.soketler.clear();
     this.oyuncular = [];
     this.durum = "bos";
   }
 
   _ayril(ws) {
+    this.soketler.delete(ws);
     const o = this.oyuncular.findIndex((x) => x.ws === ws);
     if (o < 0) return;
     if (this.durum === "oyun") {

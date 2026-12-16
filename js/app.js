@@ -10,6 +10,11 @@ import {
   KATEGORILER, tercihOku, tercihYaz, gecmiseEkle, tekOyunKaydet, duelloKaydet, skorOku,
 } from "./storage.js";
 
+if (window.top !== window.self) {
+  document.documentElement.hidden = true;
+  try { window.top.location.href = window.location.href; } catch {}
+}
+
 const $ = (id) => document.getElementById(id);
 const HARFLER = ["A", "B", "C", "D"];
 const EKRANLAR = ["giris", "oyun", "duello", "cevrimici", "sonuc"];

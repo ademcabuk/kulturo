@@ -57,7 +57,7 @@ export class Cevrimici {
     try { ws = new WebSocket(`${SUNUCU_WS}/oda/${this.kod}`); } catch { return this._hata("Sunucuya bağlanılamadı."); }
     this.ws = ws;
     ws.addEventListener("open", () => {
-      if (this.rol === "kur") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar, sorular: this.hostSorular.map((s) => ({ id: s.id, dogru: s.dogru, zorluk: s.zorluk })) });
+      if (this.rol === "kur") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar, sorular: this.hostSorular.map((s) => s.id) });
       else this._gonder({ t: "katil", ad: this.ad });
       this.ping = setInterval(() => this._gonder({ t: "ping" }), 25_000);
     });

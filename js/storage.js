@@ -148,14 +148,17 @@ export function gecmiseEkle(sorular) {
   yaz("gecmis", g);
 }
 
+const MAKS_REKOR = 200;
+
 export function skorDogrula(g) {
-  const s = { oyun: 0, dogru: 0, soru: 0, duello: 0, rekorlar: {} };
+  const s = { oyun: 0, dogru: 0, soru: 0, duello: 0, rekorlar: Object.create(null) };
   if (!duzObje(g)) return s;
   for (const k of ["oyun", "dogru", "soru", "duello"]) {
     if (Number.isInteger(g[k]) && g[k] >= 0 && g[k] < 1e9) s[k] = g[k];
   }
   if (duzObje(g.rekorlar)) {
     for (const [k, v] of Object.entries(g.rekorlar)) {
+      if (Object.keys(s.rekorlar).length >= MAKS_REKOR) break;
       if (typeof k === "string" && k.length < 120 && duzObje(v) && Number.isInteger(v.puan) && v.puan >= 0 && v.puan < 1e7) {
         s.rekorlar[k] = { puan: v.puan, dogru: Number.isInteger(v.dogru) ? v.dogru : 0, tarih: typeof v.tarih === "string" ? v.tarih.slice(0, 10) : "" };
       }
@@ -172,6 +175,13 @@ export function tekOyunKaydet(anahtar, puan, dogru, toplam) {
   s.soru += toplam;
   const eski = s.rekorlar[anahtar];
   const rekor = !eski || puan > eski.puan;
+  if (rekor && !eski) {
+    const anahtarlar = Object.keys(s.rekorlar);
+    if (anahtarlar.length >= MAKS_REKOR) {
+      anahtarlar.sort((a, b) => (s.rekorlar[a].tarih < s.rekorlar[b].tarih ? -1 : 1));
+      anahtarlar.slice(0, anahtarlar.length - MAKS_REKOR + 1).forEach((k) => delete s.rekorlar[k]);
+    }
+  }
   if (rekor) s.rekorlar[anahtar] = { puan, dogru, tarih: new Date().toISOString().slice(0, 10) };
   yaz("skor", s);
   return { rekor, onceki: eski ? eski.puan : null };

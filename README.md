@@ -2,7 +2,7 @@
 
 Boş zamanlarımda kendi keyfim için geliştirdiğim, tamamen ücretsiz bir genel kültür bilgi yarışması.
 
-Tek başına oynayabilir ya da aynı telefonda ekranı ikiye bölüp arkadaşınla, sevgilinle veya ailenle yarışabilirsin. Reklam yok, üyelik yok, hiçbir veri toplanmıyor.
+Tek başına oynayabilir ya da aynı telefonda ekranı ikiye bölüp arkadaşınla, sevgilinle veya ailenle yarışabilirsin. Reklam yok, üyelik yok, kişisel veri toplanmıyor.
 
 **Oyna:** [kulturo.app](https://kulturo.app)
 

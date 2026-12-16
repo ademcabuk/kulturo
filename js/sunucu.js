@@ -35,7 +35,7 @@ export function sayaciBaslat() {
     ilk = false;
   };
   nabiz();
-  setInterval(nabiz, 60_000);
+  setInterval(nabiz, 150_000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") nabiz();
     else olay({ t: "ayril", id: o.id });

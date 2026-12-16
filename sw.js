@@ -1,4 +1,4 @@
-const SURUM = "kulturo-v9";
+const SURUM = "kulturo-v10";
 const KABUK = `${SURUM}-kabuk`;
 const VERI = `${SURUM}-veri`;
 
@@ -15,6 +15,8 @@ const KABUK_DOSYALARI = [
   "js/duel.js",
   "js/storage.js",
   "js/settings.js",
+  "js/cevrimici.js",
+  "js/sunucu.js",
   "fonts/Outfit-700.woff2",
   "fonts/Nunito-400.woff2",
   "fonts/Nunito-600.woff2",

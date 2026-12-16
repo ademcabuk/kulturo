@@ -1,0 +1,16 @@
+name = "kulturo"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "SAYAC"
+class_name = "Sayac"
+
+[[durable_objects.bindings]]
+name = "ODA"
+class_name = "Oda"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sayac", "Oda"]

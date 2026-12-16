@@ -106,16 +106,17 @@ const ZORLUKLAR = ["karisik", "kolay", "orta", "zor"];
 const SAYILAR = [10, 15, 20, 25];
 
 export function tercihDogrula(g) {
-  const s = { mod: "tek", kategoriler: ["turkiye"], sayi: 10, zorluk: "karisik", ad1: "", ad2: "" };
+  const s = { mod: "tek", kategoriler: ["turkiye"], sayi: 10, zorluk: "karisik", ad1: "", ad2: "", cad: "", crol: "kur", ckod: "" };
   if (!duzObje(g)) return s;
-  if (g.mod === "tek" || g.mod === "duello") s.mod = g.mod;
+  if (["tek", "duello", "cevrimici"].includes(g.mod)) s.mod = g.mod;
+  if (g.crol === "katil") s.crol = "katil";
   if (Array.isArray(g.kategoriler)) {
     const k = g.kategoriler.filter((x) => KATEGORILER.includes(x));
     if (k.length) s.kategoriler = [...new Set(k)];
   }
   if (SAYILAR.includes(g.sayi)) s.sayi = g.sayi;
   if (ZORLUKLAR.includes(g.zorluk)) s.zorluk = g.zorluk;
-  for (const k of ["ad1", "ad2"]) if (typeof g[k] === "string") s[k] = g[k].slice(0, 16);
+  for (const k of ["ad1", "ad2", "cad"]) if (typeof g[k] === "string") s[k] = g[k].slice(0, 16);
   return s;
 }
 export const tercihOku = () => oku("tercih", null, tercihDogrula) || tercihDogrula(null);

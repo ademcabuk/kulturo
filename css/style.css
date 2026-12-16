@@ -494,3 +494,21 @@ dialog::backdrop { background: rgb(20 19 42 / 55%); }
 .kat-diger { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .secenek.secildi { border-color: var(--ana); background: color-mix(in srgb, var(--ana) 16%, transparent); }
 .yari.kilitli .yari-secenekler .secenek.secildi { opacity: 1; }
+.segment-3 { grid-template-columns: repeat(3, 1fr); }
+.segment-3 small { font-size: .72rem; }
+#cevrimici-alan .segment { margin-bottom: 10px; }
+.cevrimici-satir input[name="ckod"] { text-transform: uppercase; letter-spacing: .2em; font-weight: 700; }
+.c-skor { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 10px; }
+.c-oyuncu { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-radius: 14px; background: var(--kart); box-shadow: var(--golge); border-left: 6px solid var(--mavi); }
+.c-oyuncu.rakip { border-left-color: var(--turuncu); }
+.c-oyuncu span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-oyuncu strong { font-family: var(--baslik-font); font-size: 1.4rem; }
+.c-lobi { text-align: center; }
+.c-lobi-etiket { margin: 0; color: var(--murekkep-2); }
+.c-kod { font-family: var(--baslik-font); font-size: clamp(2.4rem, 12vw, 3.4rem); letter-spacing: .18em; margin: 4px 0 8px; user-select: all; }
+.c-lobi-durum { color: var(--murekkep-2); min-height: 1.5em; }
+.c-durum { min-height: 3em; margin: 12px 4px 0; font-weight: 600; }
+.c-durum.olumlu { color: var(--dogru); }
+.c-durum.olumsuz { color: var(--yanlis); }
+#c-rakip:empty { visibility: hidden; }
+@media (max-width: 420px) { .segment-3 b { font-size: .9rem; } }

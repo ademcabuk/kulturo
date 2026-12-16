@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://kulturo.kulturo-sunucu.workers.dev wss://kulturo.kulturo-sunucu.workers.dev; manifest-src 'self'; worker-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>KültüRo: Genel Kültür Soru Çöz, İki Kişilik Bilgi Yarışması</title>
 <meta name="description" content="Reklamsız ve üyeliksiz genel kültür testi. Tek başına soru çöz ya da aynı telefonda ekranı ikiye bölüp arkadaşınla, sevgilinle veya takımınla yarış.">
@@ -70,7 +70,7 @@
     {
       "@type": "Question",
       "name": "Üyelik gerekiyor mu, verilerim saklanıyor mu?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Üyelik gerekmez. Ayarlarınız ve rekorlarınız yalnızca kendi cihazınızın tarayıcı belleğinde tutulur; hiçbir sunucuya gönderilmez." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Üyelik gerekmez. Ayarlarınız ve rekorlarınız yalnızca kendi cihazınızın tarayıcı belleğinde tutulur. Sunucuda sadece kimliksiz günlük kullanım sayıları tutulur." }
     },
     {
       "@type": "Question",
@@ -103,9 +103,22 @@
       <form id="kurulum" novalidate>
         <fieldset class="grup">
           <legend>Nasıl oynayacaksınız?</legend>
-          <div class="segment segment-2">
+          <div class="segment segment-3">
             <label><input type="radio" name="mod" value="tek" checked><span><b>Tek Kişilik</b><small>Kendini sına</small></span></label>
-            <label><input type="radio" name="mod" value="duello"><span><b>Düello</b><small>Aynı ekranda 2 kişi / 2 takım</small></span></label>
+            <label><input type="radio" name="mod" value="duello"><span><b>Düello</b><small>Aynı ekranda 2 kişi</small></span></label>
+            <label><input type="radio" name="mod" value="cevrimici"><span><b>Çevrim İçi</b><small>Uzaktaki arkadaşınla</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="grup" id="cevrimici-alan" hidden>
+          <legend>Çevrim içi düello</legend>
+          <div class="segment segment-2 kucuk">
+            <label><input type="radio" name="crol" value="kur" checked><span>Oda kur</span></label>
+            <label><input type="radio" name="crol" value="katil"><span>Koda katıl</span></label>
+          </div>
+          <div class="isim-satir cevrimici-satir">
+            <label class="isim-alan"><span>Adın</span><input type="text" name="cad" maxlength="16" placeholder="Oyuncu" autocomplete="nickname"></label>
+            <label class="isim-alan" id="ckod-alan" hidden><span>Oda kodu</span><input type="text" name="ckod" maxlength="5" placeholder="ABCDE" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></label>
           </div>
         </fieldset>
 
@@ -117,7 +130,7 @@
           </div>
         </fieldset>
 
-        <fieldset class="grup">
+        <fieldset class="grup" id="kat-grup">
           <legend>Kategori <small>(birden fazla seçebilirsin)</small></legend>
           <div class="kategoriler" id="kategori-secim">
             <label class="kat kat-karisik"><input type="checkbox" name="karisik" value="karisik"><span><i aria-hidden="true">🎲</i>Karışık</span></label>
@@ -129,7 +142,7 @@
           </div>
         </fieldset>
 
-        <div class="iki-kolon">
+        <div class="iki-kolon" id="ayar-grup">
           <fieldset class="grup">
             <legend>Soru sayısı</legend>
             <div class="segment segment-4 kucuk">
@@ -208,6 +221,38 @@
       <p class="yari-soru" id="d-soru-1"></p>
       <div class="yari-secenekler" id="d-sec-1"></div>
       <p class="yari-durum" id="d-durum-1" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="ekran-cevrimici" class="ekran" aria-label="Çevrim içi düello" hidden>
+    <div class="oyun-ust">
+      <button type="button" class="ikon-buton" id="c-cik" aria-label="Düellodan çık">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+      </button>
+      <div class="ilerleme" aria-hidden="true"><div class="ilerleme-dolu" id="c-ilerleme"></div></div>
+    </div>
+    <div class="c-skor" aria-live="polite">
+      <div class="c-oyuncu sen"><span id="c-ad-sen">Sen</span><strong id="c-puan-sen">0</strong></div>
+      <div class="c-oyuncu rakip"><span id="c-ad-rakip">Rakip</span><strong id="c-puan-rakip">0</strong></div>
+    </div>
+    <div class="c-lobi soru-kart" id="c-lobi">
+      <p class="c-lobi-etiket">Oda kodu</p>
+      <p class="c-kod" id="c-kod">-----</p>
+      <p class="c-lobi-durum" id="c-lobi-durum" role="status"></p>
+      <button type="button" class="buton buton-ana" id="c-paylas">Bağlantıyı Paylaş</button>
+      <p class="paylas-bilgi" id="c-paylas-bilgi" role="status"></p>
+    </div>
+    <div id="c-oyun" hidden>
+      <div class="soru-bilgi">
+        <span id="c-sira">1 / 10</span>
+        <span class="rozet" id="c-rakip"></span>
+      </div>
+      <div class="sure" aria-hidden="true"><div class="sure-dolu" id="c-sure"></div></div>
+      <div class="soru-kart">
+        <h2 class="soru-metin" id="c-soru" tabindex="-1"></h2>
+        <div class="secenekler" id="c-secenekler" role="group" aria-label="Seçenekler"></div>
+      </div>
+      <p class="c-durum" id="c-durum" role="status"></p>
     </div>
   </section>
 

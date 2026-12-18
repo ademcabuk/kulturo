@@ -109,7 +109,7 @@ export function tercihDogrula(g) {
   const s = { mod: "tek", kategoriler: ["turkiye"], sayi: 10, zorluk: "karisik", ad1: "", ad2: "", cad: "", crol: "kur", ckod: "" };
   if (!duzObje(g)) return s;
   if (["tek", "duello", "cevrimici"].includes(g.mod)) s.mod = g.mod;
-  if (g.crol === "katil") s.crol = "katil";
+  if (["grup", "katil"].includes(g.crol)) s.crol = g.crol;
   if (Array.isArray(g.kategoriler)) {
     const k = g.kategoriler.filter((x) => KATEGORILER.includes(x));
     if (k.length) s.kategoriler = [...new Set(k)];

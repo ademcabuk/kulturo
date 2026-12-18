@@ -5,6 +5,7 @@ import {
 } from "./game.js";
 import { Duello } from "./duel.js";
 import { Cevrimici, odaKoduAl } from "./cevrimici.js";
+import { Grup, siralamaListesi, grupYeriOku } from "./grup.js";
 import { sayaciBaslat, olay } from "./sunucu.js";
 import {
   KATEGORILER, tercihOku, tercihYaz, gecmiseEkle, tekOyunKaydet, duelloKaydet, skorOku,
@@ -17,13 +18,14 @@ if (window.top !== window.self) {
 
 const $ = (id) => document.getElementById(id);
 const HARFLER = ["A", "B", "C", "D"];
-const EKRANLAR = ["giris", "oyun", "duello", "cevrimici", "sonuc"];
+const EKRANLAR = ["giris", "oyun", "duello", "cevrimici", "grup", "sonuc"];
 
 let tercih = tercihOku();
 let oyun = null;
 let zaman = null;
 let duello = null;
 let cevrimici = null;
+let grup = null;
 let sonAyar = null;
 
 function ekranGoster(ad) {
@@ -35,6 +37,7 @@ function ekranGoster(ad) {
   }
   document.body.classList.toggle("oyunda", ad !== "giris");
   document.body.classList.toggle("duelloda", ad === "duello");
+  if (ad !== "sonuc") $("sonuc-siralama").hidden = true;
   window.scrollTo(0, 0);
 }
 
@@ -67,7 +70,7 @@ function formuOku() {
     ad2: form.ad2.value.trim().slice(0, 16),
     cad: form.cad.value.trim().slice(0, 16),
     crol: form.querySelector('input[name="crol"]:checked')?.value || "kur",
-    ckod: form.ckod.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5),
+    ckod: form.ckod.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6),
   };
 }
 
@@ -102,20 +105,29 @@ form.addEventListener("submit", (e) => {
   Ses.hazirla();
   const t = formuOku();
   if (t.mod === "cevrimici" && t.crol === "katil") {
-    if (t.ckod.length !== 5) { $("kurulum-hata").textContent = "5 haneli oda kodunu yaz."; return; }
+    if (t.ckod.length < 5) { $("kurulum-hata").textContent = "Oda kodunu eksiksiz yaz."; return; }
+    if (t.ckod.length === 6 && !t.cad) { adIste(); return; }
     tercih = t;
     tercihYaz(t);
-    cevrimiciBaslat(t, null);
+    if (t.ckod.length === 6) grupBaslat(t);
+    else cevrimiciBaslat(t, null);
     return;
   }
   if (!t.kategoriler.length) {
     $("kurulum-hata").textContent = "En az bir kategori seçmelisin.";
     return;
   }
+  if (t.mod === "cevrimici" && t.crol === "grup" && !t.cad) { adIste(); return; }
   tercih = t;
   tercihYaz(t);
-  oyunuBaslat(t);
+  if (t.mod === "cevrimici" && t.crol === "grup") grupBaslat(t);
+  else oyunuBaslat(t);
 });
+
+function adIste() {
+  $("kurulum-hata").textContent = "Diğerlerinin seni tanıması için bir takma ad yaz.";
+  form.cad.focus();
+}
 
 function urlOku() {
   const p = new URLSearchParams(location.search);
@@ -130,7 +142,7 @@ function urlOku() {
   const mod = p.get("mod");
   if (mod === "duello" || mod === "tek") { t.mod = mod; degisti = true; }
   const oda = (p.get("oda") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (oda.length === 5) { t.mod = "cevrimici"; t.crol = "katil"; t.ckod = oda; degisti = true; }
+  if (oda.length === 5 || oda.length === 6) { t.mod = "cevrimici"; t.crol = "katil"; t.ckod = oda; degisti = true; }
   const z = p.get("zorluk");
   if (["kolay", "orta", "zor", "karisik"].includes(z)) { t.zorluk = z; degisti = true; }
   const sayi = Number(p.get("sayi"));
@@ -495,6 +507,71 @@ function cevrimiciBitir(r) {
   istatistikYaz();
 }
 
+async function grupBaslat(t) {
+  sonAyar = t;
+  const btn = $("basla");
+  btn.disabled = true;
+  let kod = t.ckod;
+  try {
+    if (t.crol === "grup") kod = await odaKoduAl(true);
+  } catch {
+    $("kurulum-hata").textContent = "Sunucuya bağlanılamadı. İnternetini kontrol edip tekrar dene.";
+    return;
+  } finally {
+    btn.disabled = false;
+  }
+  grup?.temizle();
+  grup = new Grup({
+    rol: t.crol,
+    kod,
+    ad: t.cad,
+    ayar: { kategoriler: t.kategoriler, zorluk: t.zorluk, sayi: t.sayi, sure: ayarlar_().sure || 20 },
+    bitti: grupBitir,
+    hata: (m) => {
+      grup = null;
+      urlGuncelle(tercih);
+      girisDon();
+      $("kurulum-hata").textContent = m;
+    },
+  });
+  $("g-paylas-bilgi").textContent = "";
+  try { history.replaceState(null, "", location.pathname + "?oda=" + kod); } catch {}
+  ekranGoster("grup");
+  grup.baslat();
+}
+
+function grupBitir(r) {
+  grup = null;
+  urlGuncelle(tercih);
+  if (r.sorular.length) gecmiseEkle(r.sorular);
+  Ses.bitis();
+  const ben = r.siralama.find((p) => p.no === r.sen);
+  $("sonuc-ust").textContent = `Grup oyunu · ${r.siralama.length} kişi · ${r.toplam} soru`;
+  $("sonuc-baslik").textContent = ben.sira === 1 ? "Birinci oldun! 🏆" : `${ben.sira}. oldun`;
+  const madalya = ["🥇", "🥈", "🥉"];
+  $("sonuc-skor").replaceChildren(...r.siralama.slice(0, 3).map((p) => skorKutu(String(p.puan), `${madalya[p.sira - 1]} ${p.ad}`, p.no === r.sen ? "lider" : "")));
+  $("sonuc-detay").textContent = `${r.toplam} sorudan ${ben.dogru} doğru, ${ben.puan} puan.`;
+  $("sonuc-siralama").replaceChildren(...siralamaListesi(r.siralama, r.sen));
+  $("sonuc-siralama").hidden = false;
+  $("gozden-gecir").hidden = true;
+  paylasimMetni = `KültüRo'da ${r.siralama.length} kişilik yarışmada ${ben.puan} puanla ${ben.sira}. oldum!`;
+  paylasimUrl = new URL("./", location.href).toString();
+  $("paylas-bilgi").textContent = "";
+  ekranGoster("sonuc");
+  istatistikYaz();
+}
+
+$("g-cik").addEventListener("click", () => {
+  if (!grup) return;
+  if (!confirm(grup.oyunda ? "Oyundan çıkılsın mı? Geri dönemezsin." : "Odadan çıkılsın mı?")) return;
+  grup?.cik();
+  grup = null;
+  urlGuncelle(tercih);
+  girisDon();
+});
+
+$("g-paylas").addEventListener("click", () => odaPaylas($("g-kod").textContent, "g-paylas-bilgi", "KültüRo'da odama katıl, birlikte yarışalım!"));
+
 function cevrimiciCik() {
   if (!cevrimici) return;
   if (!$("c-oyun").hidden && !confirm("Düellodan çıkılsın mı? Rakibin kazanmış sayılır.")) return;
@@ -504,19 +581,20 @@ function cevrimiciCik() {
 }
 $("c-cik").addEventListener("click", cevrimiciCik);
 
-$("c-paylas").addEventListener("click", async () => {
-  const kod = $("c-kod").textContent;
+$("c-paylas").addEventListener("click", () => odaPaylas($("c-kod").textContent, "c-paylas-bilgi", "KültüRo'da benimle düello yap!"));
+
+async function odaPaylas(kod, bilgiId, cagri) {
   const url = new URL("./?oda=" + kod, location.href).toString();
-  const metin = `KültüRo'da benimle düello yap! Oda kodu: ${kod}`;
-  const bilgi = $("c-paylas-bilgi");
+  const metin = `${cagri} Oda kodu: ${kod}`;
+  const bilgi = $(bilgiId);
   try {
-    if (navigator.share) { await navigator.share({ title: "KültüRo düello", text: metin, url }); return; }
+    if (navigator.share) { await navigator.share({ title: "KültüRo", text: metin, url }); return; }
     await navigator.clipboard.writeText(`${metin} ${url}`);
     bilgi.textContent = "Bağlantı panoya kopyalandı.";
   } catch (e) {
     if (e?.name !== "AbortError") bilgi.textContent = url;
   }
-});
+}
 
 $("duello-cik").addEventListener("click", () => {
   duello?.temizle();
@@ -588,8 +666,9 @@ function baslangic() {
   istatistikYaz();
   onYukle(t.kategoriler);
   sayaciBaslat();
+  if (t.crol === "katil" && grupYeriOku(t.ckod)) grupBaslat(t);
 
-  window.addEventListener("pageshow", (e) => { if (e.persisted) girisDon(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted && !grup) girisDon(); });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     window.addEventListener("load", () => {

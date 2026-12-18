@@ -20,7 +20,10 @@ Sunucu adresi `api.kulturo.app` olursa CSP'deki `connect-src` adreslerini de de�
 - Panel: Basic Auth, SHA-256 özetleriyle sabit zamanlı karşılaştırma. IP başına dakikada 10 istek; 5 hatalı denemede 15 dakika kilit.
 - Hız sınırları (`wrangler.toml` içindeki `[[ratelimits]]`): `/kod` 60, `/oda/*` 120, `/olay` 300, `/panel` 10 istek/dakika/IP (okul/iş ağlarında çok kişi aynı IP ile çıktığı için geniş tutuldu).
 - IP adresi saklanmaz; hız sınırı için tek yönlü özet kullanılır. Bu özet yalnızca hatalı panel girişinde en fazla 15 dakika tabloda kalır.
-- Odaya yalnızca `/kod` ile ayrılmış kodla bağlanılır; bir odada en fazla 2 bağlantı olur.
+- Odaya yalnızca `/kod` ile ayrılmış kodla bağlanılır; düello odasında en fazla 2 bağlantı, grup odasında en fazla 20 oyuncu olur. Alınıp kullanılmayan kod 2 dakikada, kapanan odanın kodu hemen serbest kalır.
+- Grup odasında soruları sunucu seçer ve her sorunun kimliğini yalnızca sırası gelince yollar. Başlatma, kilitleme ve oyuncu çıkarma yetkisi sunucuda denetlenir. Geri dönüş anahtarı 128 bit rastgeledir ve yalnızca sahibine gider.
+- Soru dosyaları herkese açık olduğundan (`data/*.json`), teknik bilgisi olan biri kendi tarayıcısında cevaba bakabilir. Bu bilinen bir sınırdır; ödüllü yarışma için uygun değildir.
+- Bağlantı başına 10 saniyede en fazla 30 mesaj; aşan ya da çok büyük mesaj yollayan bağlantı kapatılır.
 - Odalar WebSocket Hibernation ve alarm ile çalışır; oyuncular düşünürken Durable Object çalışma süresi harcamaz. Sayaç, oda kodları ve giriş kilitleri SQLite tablolarında kalıcıdır.
 - Doğru cevaplar sunucudaki `src/sorular.js` tablosundan okunur. Soru eklendikten sonra `node tools/sunucu-sorulari.js` çalıştırıp Worker'ı yeniden yükle (`npx wrangler deploy`).
 - Yerel geliştirme: `sunucu/.dev.vars` içinde `YEREL=1` varsa `localhost` kökenine izin verilir. Üretimde bu değişken tanımlanmaz.

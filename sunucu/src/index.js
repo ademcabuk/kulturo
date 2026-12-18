@@ -1,13 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import SORULAR from "./sorular.js";
+import { adTemizle, adUygunMu } from "./ad.js";
+import { KATEGORILER, ZORLUK_KISA, BOSTA_MS, sayacAl, mesajCoz } from "./ortak.js";
+
+export { Grup } from "./grup.js";
 
 const IZINLI = ["https://kulturo.app", "https://www.kulturo.app"];
-const KATEGORILER = ["turkiye", "dunya", "hayvanlar-doga", "insan-bilim", "deniz-gokyuzu"];
-const ZORLUK_KISA = { k: "kolay", o: "orta", z: "zor" };
 const OLAY_MAKS = 512;
 const MAKS_AKTIF = 20000;
 const AKTIF_PENCERE_MS = 200_000;
 const MAKS_KOD = 5000;
+const KOD_TALEP_MS = 2 * 60_000;
 const GIRIS_HAK = 5;
 const GIRIS_KILIT_MS = 15 * 60_000;
 const GUVENLIK = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
@@ -34,10 +37,6 @@ function json(veri, durum = 200, ek = {}) {
 
 function bugun() {
   return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-function sayacAl(env) {
-  return env.SAYAC.get(env.SAYAC.idFromName("genel"));
 }
 
 async function ozet(metin) {
@@ -95,14 +94,16 @@ async function isle(istek, env) {
 
     if (istek.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin, env) });
 
-    if (yol.startsWith("/oda/")) {
+    if (yol.startsWith("/oda/") || yol.startsWith("/grup/")) {
+      const grup = yol.startsWith("/grup/");
       if (istek.headers.get("Upgrade") !== "websocket") return json({ hata: "websocket gerekli" }, 426);
       if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
-      const kod = yol.slice(5).toUpperCase();
-      if (!/^[A-Z0-9]{5}$/.test(kod)) return json({ hata: "geçersiz kod" }, 400);
+      const kod = yol.slice(grup ? 6 : 5).toUpperCase();
+      if (!(grup ? /^[A-Z0-9]{6}$/ : /^[A-Z0-9]{5}$/).test(kod)) return json({ hata: "geçersiz kod" }, 400);
       if (!(await sinirIcinde(env, "RL_ODA", await ipAnahtari(istek)))) return cokFazla(origin, env);
       if (!(await sayacAl(env).kodVarMi(kod))) return json({ hata: "oda bulunamadı" }, 404);
-      return env.ODA.get(env.ODA.idFromName(kod)).fetch(istek);
+      const ad = grup ? env.GRUP : env.ODA;
+      return ad.get(ad.idFromName(kod)).fetch(istek);
     }
 
     if (yol === "/kod" && istek.method === "POST") {
@@ -111,7 +112,7 @@ async function isle(istek, env) {
       const s = sayacAl(env);
       for (let d = 0; d < 8; d++) {
         let kod = "";
-        const r = crypto.getRandomValues(new Uint8Array(5));
+        const r = crypto.getRandomValues(new Uint8Array(url.searchParams.get("tur") === "grup" ? 6 : 5));
         for (const x of r) kod += KOD_HARF[x % KOD_HARF.length];
         if (await s.kodAyir(kod)) return json({ kod }, 200, cors(origin, env));
       }
@@ -159,7 +160,14 @@ export class Sayac extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kod (kod TEXT PRIMARY KEY, zaman INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS giris (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, kilit INTEGER NOT NULL, son INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS durum (ad TEXT PRIMARY KEY, deger INTEGER NOT NULL)`);
+    this._sutunEkle("gun", "grup", "INTEGER DEFAULT 0");
+    this._sutunEkle("kod", "kullan", "INTEGER DEFAULT 1");
     this.sonTemizlik = 0;
+  }
+
+  _sutunEkle(tablo, ad, tip) {
+    const var_ = this.sql.exec(`SELECT 1 FROM pragma_table_info('${tablo}') WHERE name = ?`, ad).toArray().length;
+    if (!var_) this.sql.exec(`ALTER TABLE ${tablo} ADD COLUMN ${ad} ${tip}`);
   }
 
   _temizle(zorla = false) {
@@ -168,6 +176,7 @@ export class Sayac extends DurableObject {
     this.sonTemizlik = simdi;
     this.sql.exec(`DELETE FROM aktif WHERE son < ?`, simdi - AKTIF_PENCERE_MS);
     this.sql.exec(`DELETE FROM kod WHERE zaman < ?`, simdi - 3 * 3600_000);
+    this.sql.exec(`DELETE FROM kod WHERE kullan = 0 AND zaman < ?`, simdi - KOD_TALEP_MS);
     this.sql.exec(`DELETE FROM giris WHERE kilit < ? AND son < ?`, simdi, simdi - GIRIS_KILIT_MS);
   }
 
@@ -230,7 +239,7 @@ export class Sayac extends DurableObject {
     this._temizle();
     if (this._say("kod") >= MAKS_KOD) { this._temizle(true); if (this._say("kod") >= MAKS_KOD) return false; }
     if (this.sql.exec(`SELECT 1 FROM kod WHERE kod = ?`, kod).toArray().length) return false;
-    this.sql.exec(`INSERT INTO kod (kod, zaman) VALUES (?, ?)`, kod, Date.now());
+    this.sql.exec(`INSERT INTO kod (kod, zaman, kullan) VALUES (?, ?, 0)`, kod, Date.now());
     return true;
   }
 
@@ -238,26 +247,33 @@ export class Sayac extends DurableObject {
     return this.sql.exec(`SELECT 1 FROM kod WHERE kod = ? AND zaman > ?`, kod, Date.now() - 3 * 3600_000).toArray().length > 0;
   }
 
-  async soruEkle(n) {
-    this._artir("soru", Math.max(0, Math.min(100, Math.trunc(Number(n)) || 0)));
+  async kodKullan(kod) {
+    this.sql.exec(`UPDATE kod SET kullan = 1 WHERE kod = ?`, kod);
   }
 
-  async odaDurum(fark) {
+  async kodBirak(kod) {
+    this.sql.exec(`DELETE FROM kod WHERE kod = ?`, kod);
+  }
+
+  async soruEkle(n) {
+    this._artir("soru", Math.max(0, Math.min(500, Math.trunc(Number(n)) || 0)));
+  }
+
+  async odaDurum(fark, tur = "cevrimici") {
     this.sql.exec(`INSERT INTO durum (ad, deger) VALUES ('odalar', ?) ON CONFLICT(ad) DO UPDATE SET deger = MAX(0, deger + excluded.deger)`, fark);
     this.sql.exec(`UPDATE durum SET deger = MAX(0, deger) WHERE ad = 'odalar'`);
-    if (fark > 0) this._artir("cevrimici");
+    if (fark > 0) this._artir(tur === "grup" ? "grup" : "cevrimici");
   }
 
   async ozet() {
     this._temizle(true);
     const gunler = this.sql.exec(`SELECT * FROM gun ORDER BY tarih DESC LIMIT 30`).toArray();
-    const toplam = this.sql.exec(`SELECT COALESCE(SUM(ziyaret),0) ziyaret, COALESCE(SUM(tek),0) tek, COALESCE(SUM(duello),0) duello, COALESCE(SUM(cevrimici),0) cevrimici, COALESCE(SUM(soru),0) soru, COALESCE(SUM(dogru),0) dogru, COALESCE(MAX(zirve),0) zirve FROM gun`).one();
+    const toplam = this.sql.exec(`SELECT COALESCE(SUM(ziyaret),0) ziyaret, COALESCE(SUM(tek),0) tek, COALESCE(SUM(duello),0) duello, COALESCE(SUM(cevrimici),0) cevrimici, COALESCE(SUM(grup),0) grup, COALESCE(SUM(soru),0) soru, COALESCE(SUM(dogru),0) dogru, COALESCE(MAX(zirve),0) zirve FROM gun`).one();
     const odalar = this.sql.exec(`SELECT deger FROM durum WHERE ad = 'odalar'`).toArray()[0]?.deger || 0;
     return { simdi: this._say("aktif"), odalar, bugun: bugun(), gunler, toplam };
   }
 }
 
-const BOSTA_MS = 10_000;
 const BEKLEME_MS = 15 * 60_000;
 
 export class Oda extends DurableObject {
@@ -316,10 +332,9 @@ export class Oda extends DurableObject {
   }
 
   async webSocketMessage(ws, ham) {
-    if (typeof ham !== "string" || ham.length > 20000) return;
-    let m;
-    try { m = JSON.parse(ham); } catch { return; }
     await this._yukle();
+    const m = mesajCoz(ws, ham, 4000);
+    if (!m) return;
     if (m.t === "kur") return this._kur(ws, m);
     if (m.t === "katil") return this._katil(ws, m);
     if (m.t === "cevap") return this._cevap(ws, m);
@@ -372,7 +387,8 @@ export class Oda extends DurableObject {
   }
 
   _ad(a, yedek) {
-    return (typeof a === "string" ? a.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16) : "") || yedek;
+    const ad = adTemizle(a, yedek);
+    return adUygunMu(ad) ? ad : yedek;
   }
 
   async _kur(ws, m) {
@@ -391,9 +407,10 @@ export class Oda extends DurableObject {
     S.durum = "bekliyor";
     S.zaman = Date.now() + BEKLEME_MS;
     S.tur = "bekleme";
-    ws.serializeAttachment({ o: 0 });
+    ws.serializeAttachment({ ...this._ek(ws), o: 0 });
     this._gonder(ws, { t: "bekle", kod: S.kod });
     await this._kaydet();
+    await sayacAl(this.env).kodKullan(S.kod).catch(() => {});
   }
 
   async _katil(ws, m) {
@@ -401,7 +418,7 @@ export class Oda extends DurableObject {
     if (this._ek(ws).o === 0) return;
     if (S.durum === "bos") return this._reddet(ws, "Böyle bir oda bulunamadı. Kodu kontrol et.");
     if (S.durum !== "bekliyor") return this._reddet(ws, "Bu odada oyun zaten başladı.");
-    ws.serializeAttachment({ o: 1 });
+    ws.serializeAttachment({ ...this._ek(ws), o: 1 });
     S.oyuncular.push({ ad: this._ad(m.ad, "Oyuncu 2"), puan: 0, dogru: 0 });
     S.durum = "oyun";
     S.sayildi = true;
@@ -447,7 +464,7 @@ export class Oda extends DurableObject {
     if (S.durum !== "oyun" || S.cozuldu) return;
     const o = this._ek(ws).o;
     if ((o !== 0 && o !== 1) || m.i !== S.indeks || S.secim[o] !== null) return;
-    const secim = Number(m.secim);
+    const secim = m.secim;
     if (!Number.isInteger(secim) || secim < 0 || secim > 3) return;
     S.secim[o] = secim;
     S.sira.push(o);
@@ -491,10 +508,10 @@ export class Oda extends DurableObject {
       if (mesaj) this._gonder(ws, { t: "hata", m: mesaj });
       try { ws.close(1000, "bitti"); } catch {}
     }
-    this.S = { durum: "bos", kod: this.S?.kod };
+    if (this.S?.kod) sayacAl(this.env).kodBirak(this.S.kod).catch(() => {});
+    this.S = { durum: "bos" };
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.deleteAlarm();
-    this.S = { durum: "bos" };
   }
 
   async _ayril(ws) {
@@ -515,7 +532,7 @@ function panelHtml(v) {
   const g = v.gunler.find((x) => x.tarih === v.bugun) || {};
   const kart = (baslik, deger, alt = "") => `<div class="k"><small>${baslik}</small><b>${deger}</b>${alt ? `<span>${alt}</span>` : ""}</div>`;
   const enCok = Math.max(1, ...v.gunler.map((x) => x.ziyaret));
-  const satirlar = v.gunler.map((x) => `<tr><td>${x.tarih}</td><td class="c"><i style="width:${Math.round((x.ziyaret / enCok) * 100)}%"></i>${sayi(x.ziyaret)}</td><td>${sayi(x.zirve)}</td><td>${sayi(x.tek)}</td><td>${sayi(x.duello)}</td><td>${sayi(x.cevrimici)}</td><td>${sayi(x.soru)}</td></tr>`).join("");
+  const satirlar = v.gunler.map((x) => `<tr><td>${x.tarih}</td><td class="c"><i style="width:${Math.round((x.ziyaret / enCok) * 100)}%"></i>${sayi(x.ziyaret)}</td><td>${sayi(x.zirve)}</td><td>${sayi(x.tek)}</td><td>${sayi(x.duello)}</td><td>${sayi(x.cevrimici)}</td><td>${sayi(x.grup)}</td><td>${sayi(x.soru)}</td></tr>`).join("");
   const t = v.toplam;
   const oran = t.soru ? Math.round((t.dogru / t.soru) * 100) : 0;
   return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60"><meta name="robots" content="noindex"><title>KültüRo Panel</title><style>
@@ -524,8 +541,8 @@ body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f6f4ff;color:#1d1b3
 table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 8px #0001;font-size:.9rem}th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #eee}th:first-child,td:first-child{text-align:left}th{background:#1d1b3a;color:#fff;font-weight:600}.c{position:relative}.c i{position:absolute;left:0;top:4px;bottom:4px;background:#ff5c3a33;border-radius:4px}
 @media(prefers-color-scheme:dark){body{background:#14122a;color:#f4f1ff}.k,table{background:#221f40}p,.k small{color:#bbb}th,td{border-color:#333}}
 </style></head><body><main><h1>KültüRo Panel</h1><p>Sayfa 60 saniyede bir yenilenir. Kişisel veri, IP veya kalıcı kimlik tutulmaz.</p>
-<div class="g">${kart("Şu an aktif", sayi(v.simdi), "son 3 dk")}${kart("Süren çevrim içi düello", sayi(v.odalar))}${kart("Bugün ziyaret", sayi(g.ziyaret))}${kart("Bugün en çok aynı anda", sayi(g.zirve))}${kart("Bugün oyun", sayi((g.tek || 0) + (g.duello || 0) + (g.cevrimici || 0)))}${kart("Bugün çözülen soru", sayi(g.soru))}</div>
-<h2>Toplam</h2><div class="g">${kart("Ziyaret", sayi(t.ziyaret))}${kart("Tek kişilik oyun", sayi(t.tek))}${kart("Aynı ekran düello", sayi(t.duello))}${kart("Çevrim içi düello", sayi(t.cevrimici))}${kart("Çözülen soru", sayi(t.soru), `%${oran} doğru (tek kişilik)`)}${kart("Rekor eş zamanlı", sayi(t.zirve))}</div>
-<h2>Son 30 gün</h2><table><thead><tr><th>Tarih</th><th>Ziyaret</th><th>Zirve</th><th>Tek</th><th>Düello</th><th>Çevrim içi</th><th>Soru</th></tr></thead><tbody>${satirlar || '<tr><td colspan="7">Henüz veri yok.</td></tr>'}</tbody></table>
+<div class="g">${kart("Şu an aktif", sayi(v.simdi), "son 3 dk")}${kart("Süren çevrim içi oyun", sayi(v.odalar))}${kart("Bugün ziyaret", sayi(g.ziyaret))}${kart("Bugün en çok aynı anda", sayi(g.zirve))}${kart("Bugün oyun", sayi((g.tek || 0) + (g.duello || 0) + (g.cevrimici || 0) + (g.grup || 0)))}${kart("Bugün çözülen soru", sayi(g.soru))}</div>
+<h2>Toplam</h2><div class="g">${kart("Ziyaret", sayi(t.ziyaret))}${kart("Tek kişilik oyun", sayi(t.tek))}${kart("Aynı ekran düello", sayi(t.duello))}${kart("Çevrim içi düello", sayi(t.cevrimici))}${kart("Grup oyunu", sayi(t.grup))}${kart("Çözülen soru", sayi(t.soru), `%${oran} doğru (tek kişilik)`)}${kart("Rekor eş zamanlı", sayi(t.zirve))}</div>
+<h2>Son 30 gün</h2><table><thead><tr><th>Tarih</th><th>Ziyaret</th><th>Zirve</th><th>Tek</th><th>Düello</th><th>Çevrim içi</th><th>Grup</th><th>Soru</th></tr></thead><tbody>${satirlar || '<tr><td colspan="8">Henüz veri yok.</td></tr>'}</tbody></table>
 </main></body></html>`;
 }

@@ -106,19 +106,20 @@
           <div class="segment segment-3">
             <label><input type="radio" name="mod" value="tek" checked><span><b>Tek Kişilik</b><small>Kendini sına</small></span></label>
             <label><input type="radio" name="mod" value="duello"><span><b>Düello</b><small>Aynı ekranda 2 kişi</small></span></label>
-            <label><input type="radio" name="mod" value="cevrimici"><span><b>Çevrim İçi</b><small>Uzaktaki arkadaşınla</small></span></label>
+            <label><input type="radio" name="mod" value="cevrimici"><span><b>Çevrim İçi</b><small>2 ile 20 kişi</small></span></label>
           </div>
         </fieldset>
 
         <fieldset class="grup" id="cevrimici-alan" hidden>
-          <legend>Çevrim içi düello</legend>
-          <div class="segment segment-2 kucuk">
-            <label><input type="radio" name="crol" value="kur" checked><span>Oda kur</span></label>
+          <legend>Çevrim içi oyun</legend>
+          <div class="segment segment-3 kucuk">
+            <label><input type="radio" name="crol" value="kur" checked><span>Düello kur</span></label>
+            <label><input type="radio" name="crol" value="grup"><span>Grup kur</span></label>
             <label><input type="radio" name="crol" value="katil"><span>Koda katıl</span></label>
           </div>
           <div class="isim-satir cevrimici-satir">
             <label class="isim-alan"><span>Adın</span><input type="text" name="cad" maxlength="16" placeholder="Oyuncu" autocomplete="nickname"></label>
-            <label class="isim-alan" id="ckod-alan" hidden><span>Oda kodu</span><input type="text" name="ckod" maxlength="5" placeholder="ABCDE" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></label>
+            <label class="isim-alan" id="ckod-alan" hidden><span>Oda kodu</span><input type="text" name="ckod" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></label>
           </div>
         </fieldset>
 
@@ -256,12 +257,53 @@
     </div>
   </section>
 
+  <section id="ekran-grup" class="ekran" aria-label="Grup oyunu" hidden>
+    <div class="oyun-ust">
+      <button type="button" class="ikon-buton" id="g-cik" aria-label="Odadan çık">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+      </button>
+      <div class="ilerleme" aria-hidden="true"><div class="ilerleme-dolu" id="g-ilerleme"></div></div>
+      <div class="puan-kutu"><span class="gorsel-gizli">Puan:</span><strong id="g-puan">0</strong></div>
+    </div>
+    <div class="c-lobi soru-kart" id="g-lobi">
+      <p class="c-lobi-etiket">Oda kodu</p>
+      <p class="c-kod" id="g-kod">------</p>
+      <p class="g-ayar" id="g-ayar"></p>
+      <button type="button" class="buton" id="g-paylas">Bağlantıyı Paylaş</button>
+      <p class="paylas-bilgi" id="g-paylas-bilgi" role="status"></p>
+      <p class="c-lobi-durum" id="g-lobi-durum" role="status"></p>
+      <div class="g-kurucu" id="g-kurucu" hidden>
+        <label class="g-kilit"><input type="checkbox" id="g-kilit"> Odayı kilitle (yeni kişi giremez)</label>
+        <button type="button" class="buton buton-ana buton-buyuk" id="g-baslat" disabled>Oyunu Başlat</button>
+      </div>
+      <p class="g-sayi" id="g-sayi" aria-live="polite"></p>
+      <ul class="g-kisiler" id="g-kisiler"></ul>
+    </div>
+    <div id="g-oyun" hidden>
+      <div class="soru-bilgi">
+        <span id="g-sira">1 / 10</span>
+        <span class="rozet" id="g-cevaplayan"></span>
+      </div>
+      <div class="sure" aria-hidden="true"><div class="sure-dolu" id="g-sure"></div></div>
+      <div class="soru-kart">
+        <h2 class="soru-metin" id="g-soru" tabindex="-1"></h2>
+        <div class="secenekler" id="g-secenekler" role="group" aria-label="Seçenekler"></div>
+      </div>
+      <p class="c-durum" id="g-durum" role="status"></p>
+      <div class="g-sonuc soru-kart" id="g-sonuc" hidden>
+        <h3 id="g-sonuc-baslik"></h3>
+        <ol class="g-liste" id="g-ilk"></ol>
+      </div>
+    </div>
+  </section>
+
   <section id="ekran-sonuc" class="ekran" aria-labelledby="sonuc-baslik" hidden>
     <div class="sonuc-kart">
       <p class="sonuc-ust" id="sonuc-ust">Oyun bitti</p>
       <h2 id="sonuc-baslik" tabindex="-1">Tebrikler!</h2>
       <div class="sonuc-skor" id="sonuc-skor"></div>
       <p class="sonuc-detay" id="sonuc-detay"></p>
+      <ol class="g-liste" id="sonuc-siralama" hidden></ol>
       <div class="sonuc-butonlar">
         <button type="button" class="buton buton-ana" id="tekrar">Tekrar Oyna</button>
         <button type="button" class="buton" id="paylas">Sonucu Paylaş</button>
@@ -285,6 +327,9 @@
     <h3>İki kişilik düello: aynı telefondan iki kişilik oyun</h3>
     <p>Düello modunda ekran ikiye bölünür. Telefonu masaya koyup karşılıklı oturduğunuzda üst yarı otomatik olarak ters döner, böylece iki taraf da soruyu rahatça okur. İki oyuncu da her soruyu cevaplar; doğru bilen puan alır, doğruyu ilk veren 1,5 kat puan kazanır. Sonuç iki taraf da cevaplayınca açılır. Sevgiliyle oynanacak bir bilgi yarışması, arkadaşlarla genel kültür yarışması ya da kalabalık bir sofrada takım bilgi yarışması için idealdir. Bilgisayarda alt taraf <kbd>1</kbd>–<kbd>4</kbd>, üst taraf <kbd>7</kbd>–<kbd>0</kbd> tuşlarıyla da oynayabilir.</p>
 
+    <h3>Çevrim içi düello ve 20 kişiye kadar grup yarışması</h3>
+    <p>Çevrim İçi modda herkes kendi telefonundan oynar. Düello kurup bir arkadaşınla yarışabilir ya da grup odası açıp sınıfını, aileni veya arkadaş grubunu toplayabilirsin. Odayı kuran kodu paylaşır, katılanlar bir takma ad yazar ve kurucu başlatınca aynı soru herkese gelir. Grupta hızlı verilen doğru cevap daha çok puan getirir; her sorudan sonra ilk 5, oyun bitince tam sıralama görünür.</p>
+
     <h2>Hangi Kategorilerde Sorular Var?</h2>
     <ul class="kategori-liste">
       <li><a href="turkiye/" data-kategori="turkiye">Türkiye genel kültür soruları</a>: Tarih, coğrafya, şehirler, edebiyat, mutfak ve gelenekler.</li>
@@ -306,8 +351,12 @@
         <p>Giriş ekranında <strong>Düello</strong>yu seçip isterseniz takım adlarını yazın. Ekran ikiye bölünür ve her taraf kendi yarısındaki seçeneklere dokunur. Ekran aynı anda iki dokunuşu algılar; iki taraf da cevaplar, doğru bilen puan alır ve doğruyu ilk veren 1,5 kat puan kazanır.</p>
       </details>
       <details>
+        <summary>Grup odası nasıl kurulur, kaç kişi katılabilir?</summary>
+        <p>Çevrim İçi modunda <strong>Grup kur</strong>u seçip takma adını yaz ve odayı aç. Kurucuyla birlikte en fazla 20 kişi katılabilir. Oyun başladıktan sonra yeni kişi giremez, bağlantısı kopan oyuncu ise puanıyla geri döner.</p>
+      </details>
+      <details>
         <summary>Üyelik gerekiyor mu, verilerim saklanıyor mu?</summary>
-        <p>Üyelik gerekmez. Ayarların, rekorların ve yakın zamanda gördüğün soruların listesi yalnızca kendi cihazındaki tarayıcı belleğinde (localStorage) tutulur. Sunucuya yalnızca kimliksiz günlük kullanım sayıları gider; çevrim içi düelloda ise oyuncu adı ve cevaplar maç süresince sunucudan geçer ve saklanmaz. Ayrıntılar <a href="gizlilik.html">Gizlilik Politikası</a> sayfasında.</p>
+        <p>Üyelik gerekmez. Ayarların, rekorların ve yakın zamanda gördüğün soruların listesi yalnızca kendi cihazındaki tarayıcı belleğinde (localStorage) tutulur. Sunucuya yalnızca kimliksiz günlük kullanım sayıları gider; çevrim içi oyunlarda ise oyuncu adı ve cevaplar oyun süresince sunucudan geçer ve saklanmaz. Ayrıntılar <a href="gizlilik.html">Gizlilik Politikası</a> sayfasında.</p>
       </details>
       <details>
         <summary>Sorular hangi konulara odaklanıyor?</summary>

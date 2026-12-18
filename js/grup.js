@@ -1,0 +1,314 @@
+import { kategoriYukle, Zamanlayici, zamanlayiciKaydet, KATEGORI_ADLARI, ZORLUK_ADLARI } from "./game.js";
+import { Ses, titret, ayarlar_ } from "./settings.js";
+import { SUNUCU_WS } from "./sunucu.js";
+
+const HARFLER = ["A", "B", "C", "D"];
+const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
+const YER = "kulturo:grup";
+const DENEME = 8;
+const $ = (id) => document.getElementById(id);
+
+function oge(etiket, sinif, metin) {
+  const e = document.createElement(etiket);
+  if (sinif) e.className = sinif;
+  if (metin !== undefined) e.textContent = metin;
+  return e;
+}
+
+export function grupYeriOku(kod) {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(YER));
+    return v && v.kod === kod && typeof v.anahtar === "string" ? v.anahtar : "";
+  } catch { return ""; }
+}
+
+function grupYeriYaz(v) {
+  try { v ? sessionStorage.setItem(YER, JSON.stringify(v)) : sessionStorage.removeItem(YER); } catch {}
+}
+
+export function siralamaListesi(liste, sen) {
+  return liste.map((p) => {
+    const li = oge("li", "g-satir" + (p.no === sen ? " sen" : ""));
+    li.append(oge("span", "g-sira", String(p.sira)), oge("span", "g-ad", p.ad + (p.no === sen ? " (sen)" : "")), oge("strong", "", String(p.puan)));
+    return li;
+  });
+}
+
+export class Grup {
+  constructor({ rol, kod, ad, ayar, bitti, hata }) {
+    Object.assign(this, { rol, kod, ad, ayar, bittiFn: bitti, hataFn: hata });
+    this.anahtar = rol === "katil" ? grupYeriOku(kod) : "";
+    this.sen = 0;
+    this.deneme = 0;
+    this.sorular = [];
+    this.indeks = -1;
+    this.sira = null;
+    this.cevaplandi = true;
+    this.kapandi = false;
+    this._tus = this._tus.bind(this);
+    this._tik = this._tik.bind(this);
+    this._kisiTik = this._kisiTik.bind(this);
+    this._baslat = () => this._gonder({ t: "baslat" });
+    this._kilit = (e) => this._gonder({ t: "kilit", k: e.target.checked });
+  }
+
+  baslat() {
+    $("g-lobi").hidden = false;
+    $("g-oyun").hidden = true;
+    $("g-ilerleme").style.width = "0";
+    $("g-puan").textContent = "0";
+    $("g-kod").textContent = this.kod;
+    $("g-kisiler").replaceChildren();
+    $("g-sayi").textContent = "";
+    $("g-ayar").textContent = "";
+    $("g-kurucu").hidden = true;
+    $("g-kilit").checked = false;
+    this._durum(this.rol === "grup" ? "Oda kuruluyor…" : "Odaya bağlanılıyor…");
+    $("g-secenekler").addEventListener("click", this._tik);
+    $("g-kisiler").addEventListener("click", this._kisiTik);
+    $("g-baslat").addEventListener("click", this._baslat);
+    $("g-kilit").addEventListener("change", this._kilit);
+    document.addEventListener("keydown", this._tus);
+    this._baglan();
+  }
+
+  _baglan() {
+    if (this.kapandi) return;
+    let ws;
+    try { ws = new WebSocket(`${SUNUCU_WS}/grup/${this.kod}`); } catch { return this._hata("Sunucuya bağlanılamadı."); }
+    this.ws = ws;
+    ws.addEventListener("open", () => {
+      if (this.ws !== ws) return;
+      if (this.anahtar) this._gonder({ t: "don", anahtar: this.anahtar });
+      else if (this.rol === "grup") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar });
+      else this._gonder({ t: "katil", ad: this.ad });
+      clearInterval(this.ping);
+      this.ping = setInterval(() => this._gonder({ t: "ping" }), 25_000);
+    });
+    ws.addEventListener("message", (e) => {
+      if (this.ws !== ws || this.kapandi) return;
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
+      this._mesaj(m);
+    });
+    ws.addEventListener("close", () => {
+      if (this.ws === ws) this._koptu();
+    });
+  }
+
+  _koptu() {
+    if (this.kapandi) return;
+    clearInterval(this.ping);
+    if (!this.sen) return this._hata(this.anahtar || this.rol === "katil" ? "Odaya bağlanılamadı. Kodu ve internetini kontrol et." : "Sunucuya bağlanılamadı. Tekrar dene.");
+    if (this.deneme >= DENEME) return this._hata("Bağlantı koptu ve odaya dönülemedi.");
+    this.deneme += 1;
+    this._durum("Bağlantı koptu, yeniden bağlanılıyor…", "olumsuz");
+    this.tekrar = setTimeout(() => this._baglan(), Math.min(8000, 700 * this.deneme));
+  }
+
+  cik() {
+    this._gonder({ t: "cik" });
+    grupYeriYaz(null);
+    this.temizle();
+  }
+
+  temizle() {
+    this.kapandi = true;
+    clearInterval(this.ping);
+    clearTimeout(this.tekrar);
+    this.zaman?.durdur();
+    $("g-secenekler").removeEventListener("click", this._tik);
+    $("g-kisiler").removeEventListener("click", this._kisiTik);
+    $("g-baslat").removeEventListener("click", this._baslat);
+    $("g-kilit").removeEventListener("change", this._kilit);
+    document.removeEventListener("keydown", this._tus);
+    try { this.ws?.close(1000); } catch {}
+  }
+
+  get oyunda() { return !$("g-oyun").hidden; }
+
+  _gonder(v) {
+    if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(v));
+  }
+
+  _hata(m) {
+    if (this.kapandi) return;
+    grupYeriYaz(null);
+    this.temizle();
+    this.hataFn?.(m);
+  }
+
+  _durum(yazi, sinif = "") {
+    $("g-lobi-durum").textContent = yazi;
+    $("g-durum").textContent = yazi;
+    $("g-durum").className = "c-durum " + sinif;
+  }
+
+  _mesaj(m) {
+    switch (m.t) {
+      case "hosgeldin":
+        this.sen = m.sen;
+        this.anahtar = m.anahtar;
+        this.deneme = 0;
+        grupYeriYaz({ kod: this.kod, anahtar: m.anahtar });
+        return;
+      case "hata": return this._hata(m.m);
+      case "uyari": return this._durum(m.m);
+      case "oda": return this._oda(m);
+      case "basla": return this._basla(m);
+      case "soru": return this._soru(m);
+      case "sayac": if (m.i === this.indeks && !this.sonucta) this._sayac(m); return;
+      case "sonuc": return this._sonuc(m);
+      case "bitti":
+        grupYeriYaz(null);
+        this.temizle();
+        return this.bittiFn?.({ siralama: m.siralama, toplam: m.toplam, sen: this.sen, sorular: this.sorular });
+    }
+  }
+
+  _yukle(kategoriler) {
+    for (const k of kategoriler) kategoriYukle(k).catch(() => {});
+  }
+
+  _oda(m) {
+    this._yukle(m.ayar.kategoriler);
+    const benKurucu = m.kurucu === this.sen;
+    const a = m.ayar;
+    $("g-ayar").textContent = `${a.kategoriler.length === 5 ? "Karışık" : a.kategoriler.map((k) => KATEGORI_ADLARI[k]).join(", ")} · ${ZORLUK_ADLARI[a.zorluk]} · ${a.sayi} soru · ${a.sure} sn`;
+    $("g-sayi").textContent = `${m.oyuncular.length} / ${m.maks} kişi`;
+    $("g-kisiler").replaceChildren(...m.oyuncular.map((p) => {
+      const li = oge("li", "g-kisi" + (p.no === this.sen ? " sen" : "") + (p.kopuk ? " kopuk" : ""));
+      li.append(oge("span", "", `${p.no === m.kurucu ? "👑 " : ""}${p.ad}${p.kopuk ? " (bağlantı koptu)" : ""}`));
+      if (benKurucu && p.no !== this.sen) {
+        const b = oge("button", "g-at", "×");
+        b.type = "button";
+        b.dataset.no = String(p.no);
+        b.setAttribute("aria-label", `${p.ad} adlı oyuncuyu çıkar`);
+        li.append(b);
+      }
+      return li;
+    }));
+    const hazir = m.oyuncular.filter((p) => !p.kopuk).length >= 2;
+    $("g-kurucu").hidden = !benKurucu;
+    $("g-kilit").checked = m.kilit;
+    $("g-baslat").disabled = !hazir;
+    this._durum(benKurucu
+      ? (hazir ? "Herkes geldiyse oyunu başlat." : "Kodu ya da bağlantıyı paylaş. En az 2 kişi gerekli.")
+      : "Kurucunun oyunu başlatması bekleniyor.");
+  }
+
+  _kisiTik(e) {
+    const b = e.target.closest(".g-at");
+    if (b) this._gonder({ t: "at", no: Number(b.dataset.no) });
+  }
+
+  _basla(m) {
+    this._yukle(m.ayar.kategoriler);
+    $("g-puan").textContent = String(m.puan);
+    $("g-kurucu").hidden = true;
+    this._durum(m.devam ? "Oyuna döndün. Sıradaki soru geliyor…" : "Hazır ol, oyun başlıyor!");
+    if (!m.devam) Ses.joker();
+  }
+
+  async _soru(m) {
+    this.son = m;
+    const gelis = performance.now();
+    let s;
+    try { s = (await kategoriYukle(ONEK[m.id.slice(0, 2)])).find((x) => x.id === m.id); } catch {}
+    if (this.kapandi || this.son !== m) return;
+    if (!s) return this._hata("Sorular yüklenemedi. Sayfayı yenileyip tekrar dene.");
+    this.soru = s;
+    if (!this.sorular.includes(s)) this.sorular.push(s);
+    this.indeks = m.i;
+    this.sira = m.sira;
+    this.sonucta = false;
+    this.cevaplandi = m.secim !== null;
+    $("g-lobi").hidden = true;
+    $("g-oyun").hidden = false;
+    $("g-sonuc").hidden = true;
+    $("g-sira").textContent = `${m.i + 1} / ${m.toplam}`;
+    $("g-ilerleme").style.width = `${(m.i / m.toplam) * 100}%`;
+    $("g-soru").textContent = s.soru;
+    this._durum(this.cevaplandi ? "Cevabın alındı. Diğerleri bekleniyor…" : "");
+    this._sayac(m);
+    $("g-secenekler").replaceChildren(...m.sira.map((asil, konum) => {
+      const b = oge("button", "secenek" + (asil === m.secim ? " secildi" : ""));
+      b.type = "button";
+      b.disabled = this.cevaplandi;
+      b.dataset.indeks = String(asil);
+      b.setAttribute("aria-label", `${HARFLER[konum]} şıkkı: ${s.secenekler[asil]}`);
+      const h = oge("span", "harf", HARFLER[konum]);
+      h.setAttribute("aria-hidden", "true");
+      b.append(h, oge("span", "", s.secenekler[asil]));
+      return b;
+    }));
+    this.zaman?.durdur();
+    const ciz = (kalan) => {
+      const d = $("g-sure");
+      d.style.transform = `scaleX(${Math.max(0, Math.min(1, (kalan * 1000) / m.sure))})`;
+      d.classList.toggle("az", kalan <= 5);
+    };
+    const kalan = Math.max(0.1, (m.kalan - (performance.now() - gelis)) / 1000);
+    this.zaman = new Zamanlayici(kalan, ciz, () => {});
+    zamanlayiciKaydet(this.zaman);
+    ciz(kalan);
+    this.zaman.baslat();
+    window.scrollTo(0, 0);
+    $("g-soru").focus({ preventScroll: true });
+  }
+
+  _sayac(m) {
+    $("g-cevaplayan").textContent = `${m.cevaplayan} / ${m.kisi} cevapladı`;
+  }
+
+  _tik(e) {
+    const b = e.target.closest(".secenek");
+    if (b && !b.disabled) this._cevap(Number(b.dataset.indeks));
+  }
+
+  _tus(e) {
+    if ($("ekran-grup").hidden || !this.oyunda || e.altKey || e.ctrlKey || e.metaKey || !this.sira) return;
+    if (document.querySelector("dialog[open]")) return;
+    const tus = e.key.toLocaleLowerCase("tr");
+    const k = ["1", "2", "3", "4"].indexOf(tus) !== -1 ? Number(tus) - 1 : ["a", "b", "c", "d"].indexOf(tus);
+    if (k < 0) return;
+    e.preventDefault();
+    this._cevap(this.sira[k]);
+  }
+
+  _cevap(secim) {
+    if (this.cevaplandi || this.ws?.readyState !== 1) return;
+    this.cevaplandi = true;
+    this._gonder({ t: "cevap", i: this.indeks, secim });
+    for (const b of $("g-secenekler").children) {
+      b.disabled = true;
+      if (Number(b.dataset.indeks) === secim) b.classList.add("secildi");
+    }
+    this._durum("Cevabın alındı. Diğerleri bekleniyor…");
+    titret(20);
+  }
+
+  _sonuc(m) {
+    $("g-puan").textContent = String(m.puan);
+    if (m.i !== this.indeks || !this.soru) return;
+    this.zaman?.durdur();
+    this.sonucta = true;
+    this.cevaplandi = true;
+    const s = this.soru;
+    for (const b of $("g-secenekler").children) {
+      const i = Number(b.dataset.indeks);
+      b.disabled = true;
+      b.classList.remove("secildi");
+      if (i === m.dogru) b.classList.add("dogru");
+      else if (i === m.secim) b.classList.add("yanlis");
+    }
+    const bas = m.kazanc ? `Doğru! +${m.kazanc}` : `${m.secim === null ? "Süre doldu." : "Yanlış!"} Doğru cevap: ${s.secenekler[m.dogru]}.`;
+    this._durum(`${bas}${ayarlar_().aciklama && s.aciklama ? " " + s.aciklama : ""}`, m.kazanc ? "olumlu" : "olumsuz");
+    $("g-cevaplayan").textContent = `${m.bilen} / ${m.kisi} kişi bildi`;
+    $("g-sonuc-baslik").textContent = `${m.sira}. sıradasın`;
+    $("g-ilk").replaceChildren(...siralamaListesi(m.ilk, this.sen));
+    $("g-sonuc").hidden = false;
+    $("g-sonuc").scrollIntoView({ block: "nearest", behavior: ayarlar_().azHareket ? "auto" : "smooth" });
+    if (m.kazanc) { Ses.dogru(); titret(30); } else if (m.secim === null) Ses.sureBitti(); else { Ses.yanlis(); titret([40, 40, 40]); }
+  }
+}

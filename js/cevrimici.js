@@ -6,8 +6,8 @@ const HARFLER = ["A", "B", "C", "D"];
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
 const $ = (id) => document.getElementById(id);
 
-export async function odaKoduAl() {
-  const r = await fetch(SUNUCU + "/kod", { method: "POST", mode: "cors", credentials: "omit" });
+export async function odaKoduAl(grup = false) {
+  const r = await fetch(SUNUCU + "/kod" + (grup ? "?tur=grup" : ""), { method: "POST", mode: "cors", credentials: "omit" });
   if (!r.ok) throw new Error("kod");
   return (await r.json()).kod;
 }

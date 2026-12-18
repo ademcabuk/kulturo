@@ -17,9 +17,17 @@ class_name = "Sayac"
 name = "ODA"
 class_name = "Oda"
 
+[[durable_objects.bindings]]
+name = "GRUP"
+class_name = "Grup"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Sayac", "Oda"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Grup"]
 
 [[ratelimits]]
 name = "RL_KOD"

@@ -10,7 +10,7 @@ Tek başına oynayabilir ya da aynı telefonda ekranı ikiye bölüp arkadaşın
 
 - Türkiye, Dünya, Hayvanlar ve Doğa, İnsan ve Bilim, Deniz ve Gökyüzü kategorilerinde 1000'i aşkın soru
 - Kolay, orta ve zor seviyeler
-- Tek kişilik mod ve iki kişilik düello
+- Tek kişilik mod, aynı ekranda veya çevrim içi düello, 20 kişiye kadar grup odası
 - Telefona uygulama gibi eklenebiliyor, internetsiz de oynanabiliyor
 
 ## Yerelde çalıştırma

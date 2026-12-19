@@ -47,4 +47,4 @@ simple = { limit = 300, period = 60 }
 [[ratelimits]]
 name = "RL_PANEL"
 namespace_id = "1004"
-simple = { limit = 10, period = 60 }
+simple = { limit = 30, period = 60 }

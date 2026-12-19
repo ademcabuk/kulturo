@@ -181,6 +181,7 @@ export class Cevrimici {
 
   _tus(e) {
     if ($("ekran-cevrimici").hidden || e.altKey || e.ctrlKey || e.metaKey || !this.sira) return;
+    if (document.querySelector("dialog[open]")) return;
     const tus = e.key.toLocaleLowerCase("tr");
     const k = ["1", "2", "3", "4"].indexOf(tus) !== -1 ? Number(tus) - 1 : ["a", "b", "c", "d"].indexOf(tus);
     if (k < 0) return;

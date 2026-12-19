@@ -529,3 +529,18 @@ dialog::backdrop { background: rgb(20 19 42 / 55%); }
 .g-satir.sen { background: color-mix(in srgb, var(--ana) 14%, var(--kart)); }
 .g-sira { min-width: 1.6em; color: var(--murekkep-2); font-weight: 700; }
 .g-ad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#destek-ac { margin-left: auto; }
+#destek .sss { margin: 10px 0; }
+.d-alan { display: block; margin: 10px 0; }
+.d-alan span { display: block; margin-bottom: 4px; font-weight: 600; }
+.d-alan input, .d-alan select, .d-alan textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 2px solid var(--cizgi); border-radius: var(--yaricap-k); background: var(--zemin); color: inherit; font: inherit; font-size: 1rem; }
+.d-alan textarea { resize: vertical; }
+.d-alan :focus-visible { outline: 3px solid var(--mavi); outline-offset: 1px; }
+#destek-form h3 { margin: 18px 0 0; }
+#destek-gonder { width: 100%; }
+.d-soru { padding: 10px 12px; border-radius: var(--yaricap-k); background: var(--zemin); font-weight: 600; }
+.d-bilgi { min-height: 1.5em; margin: 10px 0 0; text-align: center; font-weight: 600; }
+.soru-bildir { display: block; min-height: 44px; margin: 6px auto 0; padding: 0 12px; border: 0; background: none; color: var(--murekkep-2); font: inherit; font-size: .92rem; text-decoration: underline; cursor: pointer; }
+#destek > * { padding-left: 18px; padding-right: 18px; }
+#destek > .dialog-bas { padding-top: 14px; }
+#destek > form { padding-bottom: 18px; }

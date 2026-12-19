@@ -89,6 +89,9 @@
     <img src="assets/favicon.svg" width="36" height="36" alt="">
     <span class="logo-yazi">Kültü<span>Ro</span></span>
   </a>
+  <button type="button" class="ikon-buton" id="destek-ac" aria-label="Destek" aria-haspopup="dialog">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M9 9.2a3 3 0 1 1 4.6 2.6c-1 .6-1.6 1.1-1.6 2.2M12 17.4v.1"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+  </button>
   <button type="button" class="ikon-buton" id="ayarlar-ac" aria-label="Ayarlar" aria-haspopup="dialog">
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
   </button>
@@ -200,6 +203,7 @@
       <p class="sonuc-baslik" id="gb-baslik" role="status"></p>
       <p class="aciklama" id="gb-aciklama"></p>
       <button type="button" class="buton buton-ana" id="sonraki">Sonraki Soru</button>
+      <button type="button" class="soru-bildir" id="soru-bildir">Soruyu bildir</button>
     </div>
   </section>
 
@@ -418,6 +422,39 @@
       <button type="button" class="buton buton-sade" id="verileri-sil">Rekorları ve geçmişi sil</button>
       <p class="kucuk-not" id="sil-bilgi" role="status"></p>
     </div>
+  </form>
+</dialog>
+
+<dialog id="destek" aria-labelledby="destek-baslik">
+  <div class="dialog-bas">
+    <h2 id="destek-baslik" tabindex="-1">Destek</h2>
+    <button type="button" class="ikon-buton" id="destek-kapat" aria-label="Desteği kapat">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+    </button>
+  </div>
+  <div id="destek-sss">
+    <label class="d-alan"><span>Sorunu ara</span><input type="search" id="destek-ara" maxlength="60" placeholder="puan, oda kodu, ses…" autocomplete="off"></label>
+    <div class="sss" id="destek-liste">
+      <details><summary>Puanlar nasıl hesaplanıyor?</summary><p>Tek kişilik oyunda kolay soru 10, orta 20, zor 30 puandır. Hızlı cevap en fazla yarısı kadar ek puan getirir, 3 doğrudan sonra her doğruya 5 seri puanı eklenir. Grup odasında puanlar 10 katıdır ve hız yine ek puan kazandırır. Düelloda doğruyu ilk veren 1,5 kat alır.</p></details>
+      <details><summary>Arkadaşımla uzaktan nasıl oynarım?</summary><p>Çevrim İçi modunu seç. İki kişiyseniz Düello kur, daha kalabalıksanız Grup kur. Çıkan kodu ya da bağlantıyı gönder.</p></details>
+      <details><summary>Oda kodu çalışmıyor</summary><p>Kodun eksiksiz yazıldığından emin ol: düello kodu 5, grup kodu 6 hanelidir. Oyun başladıysa, oda kilitliyse ya da doluysa yeni kişi giremez. Kurucudan yeni oda açmasını iste.</p></details>
+      <details><summary>Oyun sırasında bağlantım koptu</summary><p>Grup odasında site seni kendiliğinden geri bağlar, puanın durur. Sayfayı yenilersen aynı sekmede odaya dönersin. Çevrim içi düelloda bağlantı koparsa maç biter.</p></details>
+      <details><summary>Ses gelmiyor</summary><p>Sağ üstteki Ayarlar'dan ses efektlerini ve ses seviyesini kontrol et. iPhone'da yandaki sessiz anahtarı sesi kapatabilir.</p></details>
+      <details><summary>Süreyi kapatabilir miyim?</summary><p>Evet. Ayarlar'da soru süresini Süresiz yap. Çevrim içi oyunlarda süre hep vardır; Süresiz seçiliyse 20 saniye kullanılır.</p></details>
+      <details><summary>Rekorlarım kayboldu</summary><p>Rekorlar yalnızca bu tarayıcıda durur. Başka telefon, başka tarayıcı ya da gizli sekme kullanınca görünmez. Site verilerini temizlediysen geri getirilemez.</p></details>
+      <details><summary>Telefona uygulama gibi nasıl eklerim?</summary><p>Android'de tarayıcı menüsünden Ana ekrana ekle'yi seç. iPhone'da Safari'de Paylaş düğmesine, sonra Ana Ekrana Ekle'ye dokun.</p></details>
+      <details><summary>Yanlış bir soru gördüm</summary><p>Tek kişilik oyunda soruyu cevapladıktan sonra açıklamanın altındaki Soruyu bildir'e dokun. Hangi soru olduğu bize kendiliğinden iletilir.</p></details>
+    </div>
+    <p class="kucuk-not" id="destek-yok" role="status" hidden>Eşleşen bir cevap yok. Aşağıdan bize yazabilirsin.</p>
+  </div>
+  <form id="destek-form" novalidate>
+    <h3 id="destek-form-baslik">Bize yaz</h3>
+    <p class="d-soru" id="destek-soru" hidden></p>
+    <label class="d-alan"><span>Konu</span><select name="neden"></select></label>
+    <label class="d-alan"><span id="destek-metin-ad">Mesajın</span><textarea name="metin" rows="4" maxlength="500"></textarea></label>
+    <p class="kucuk-not">Mesajlar isimsiz gelir, buradan cevap yazamayız. Ad, telefon gibi kişisel bilgi yazma. Cevap istersen: <a href="mailto:ademcbkk61@gmail.com">ademcbkk61@gmail.com</a></p>
+    <button type="submit" class="buton buton-ana" id="destek-gonder">Gönder</button>
+    <p class="d-bilgi" id="destek-bilgi" role="status"></p>
   </form>
 </dialog>
 

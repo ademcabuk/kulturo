@@ -11,9 +11,17 @@ const MAKS_AKTIF = 20000;
 const AKTIF_PENCERE_MS = 200_000;
 const MAKS_KOD = 5000;
 const KOD_TALEP_MS = 2 * 60_000;
-const SINIR = { RL_KOD: 60, RL_ODA: 120, RL_OLAY: 300, RL_PANEL: 10 };
+const SINIR = { RL_KOD: 60, RL_ODA: 120, RL_OLAY: 300, RL_PANEL: 30, RL_DESTEK: 5 };
 const SINIR_MS = 60_000;
 const MAKS_SINIR = 20000;
+const DESTEK_MAKS = 4000;
+const DESTEK_GUN = 200;
+const DESTEK_TOPLAM = 1000;
+const DESTEK_SAKLA_MS = 90 * 86400_000;
+const NEDENLER = {
+  soru: { cevap: "Doğru cevap yanlış", eski: "Bilgi eskimiş", yazim: "Yazım hatası", belirsiz: "Soru belirsiz" },
+  genel: { oneri: "Öneri", hata: "Sitede hata", diger: "Diğer" },
+};
 const GIRIS_HAK = 5;
 const GIRIS_KILIT_MS = 15 * 60_000;
 const GUVENLIK = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
@@ -133,7 +141,19 @@ async function isle(istek, env) {
       return new Response(null, { status: 204, headers: cors(origin, env) });
     }
 
-    if (yol === "/panel" || yol === "/panel/veri") {
+    if (yol === "/destek" && istek.method === "POST") {
+      const ek = cors(origin, env);
+      if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
+      if (Number(istek.headers.get("Content-Length") || 0) > DESTEK_MAKS) return json({ hata: "çok uzun" }, 413, ek);
+      if (!(await sinirIcinde(env, "RL_DESTEK", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      const govde = await istek.text();
+      if (govde.length > DESTEK_MAKS) return json({ hata: "çok uzun" }, 413, ek);
+      const kayit = destekCoz(govde);
+      if (!kayit) return json({ hata: "geçersiz mesaj" }, 400, ek);
+      return (await sayacAl(env).destekEkle(kayit)) ? json({ tamam: true }, 200, ek) : cokFazla(origin, env);
+    }
+
+    if (yol === "/panel" || yol === "/panel/veri" || yol === "/panel/sil") {
       const ip = await ipAnahtari(istek);
       const sayac = sayacAl(env);
       if (!(await sinirIcinde(env, "RL_PANEL", ip)) || (await sayac.girisKilitli(ip))) {
@@ -144,13 +164,32 @@ async function isle(istek, env) {
         return new Response("Giriş gerekli", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="KultuRo Panel", charset="UTF-8"', "Cache-Control": "no-store" } });
       }
       await sayac.girisBasarili(ip);
+      if (yol === "/panel/sil") {
+        if (istek.method !== "POST" || istek.headers.get("Sec-Fetch-Site") !== "same-origin") return json({ hata: "izin yok" }, 403);
+        if (Number(istek.headers.get("Content-Length") || 0) > 200) return json({ hata: "çok uzun" }, 413);
+        const no = Number(new URLSearchParams((await istek.text()).slice(0, 200)).get("no"));
+        if (Number.isSafeInteger(no) && no > 0) await sayac.destekSil(no);
+        return new Response(null, { status: 303, headers: { Location: "/panel", "Cache-Control": "no-store" } });
+      }
       const veri = await sayacAl(env).ozet();
       if (yol === "/panel/veri") return json(veri);
-      return new Response(panelHtml(veri), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+      return new Response(panelHtml(veri), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" } });
     }
 
     if (yol === "/") return new Response("KültüRo sunucusu", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     return json({ hata: "bulunamadı" }, 404);
+}
+
+function destekCoz(govde) {
+  let m;
+  try { m = JSON.parse(govde); } catch { return null; }
+  if (!m || typeof m !== "object" || typeof m.neden !== "string") return null;
+  const tur = m.tur === "soru" ? "soru" : "genel";
+  if (!Object.hasOwn(NEDENLER[tur], m.neden)) return null;
+  if (tur === "soru" && (typeof m.soru !== "string" || !Object.hasOwn(SORULAR, m.soru))) return null;
+  const metin = (typeof m.metin === "string" ? m.metin : "").normalize("NFC").replace(/[\p{Cf}\p{Co}\p{Cn}]/gu, "").replace(/[^\P{Cc}\n]/gu, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 500);
+  if (tur === "genel" && metin.length < 5) return null;
+  return { tur, neden: m.neden, soru: tur === "soru" ? m.soru : "", metin };
 }
 
 export class Sayac extends DurableObject {
@@ -162,6 +201,7 @@ export class Sayac extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kod (kod TEXT PRIMARY KEY, zaman INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS giris (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, kilit INTEGER NOT NULL, son INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS durum (ad TEXT PRIMARY KEY, deger INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS destek (no INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, tur TEXT NOT NULL, neden TEXT NOT NULL, soru TEXT NOT NULL, metin TEXT NOT NULL)`);
     this._sutunEkle("gun", "grup", "INTEGER DEFAULT 0");
     this._sutunEkle("kod", "kullan", "INTEGER DEFAULT 1");
     this.sonTemizlik = 0;
@@ -181,6 +221,7 @@ export class Sayac extends DurableObject {
     this.sql.exec(`DELETE FROM aktif WHERE son < ?`, simdi - AKTIF_PENCERE_MS);
     this.sql.exec(`DELETE FROM kod WHERE zaman < ?`, simdi - 3 * 3600_000);
     this.sql.exec(`DELETE FROM kod WHERE kullan = 0 AND zaman < ?`, simdi - KOD_TALEP_MS);
+    this.sql.exec(`DELETE FROM destek WHERE zaman < ?`, simdi - DESTEK_SAKLA_MS);
     this.sql.exec(`DELETE FROM giris WHERE kilit < ? AND son < ?`, simdi, simdi - GIRIS_KILIT_MS);
   }
 
@@ -270,6 +311,19 @@ export class Sayac extends DurableObject {
     return this.sql.exec(`SELECT 1 FROM kod WHERE kod = ? AND zaman > ?`, kod, Date.now() - 3 * 3600_000).toArray().length > 0;
   }
 
+  async destekEkle(k) {
+    this._temizle();
+    const simdi = Date.now();
+    const bugunku = this.sql.exec(`SELECT COUNT(*) n FROM destek WHERE zaman > ?`, simdi - 86400_000).one().n;
+    if (bugunku >= DESTEK_GUN || this._say("destek") >= DESTEK_TOPLAM) return false;
+    this.sql.exec(`INSERT INTO destek (zaman, tur, neden, soru, metin) VALUES (?, ?, ?, ?, ?)`, simdi, k.tur, k.neden, k.soru, k.metin);
+    return true;
+  }
+
+  async destekSil(no) {
+    this.sql.exec(`DELETE FROM destek WHERE no = ?`, no);
+  }
+
   async kodKullan(kod) {
     this.sql.exec(`UPDATE kod SET kullan = 1 WHERE kod = ?`, kod);
   }
@@ -293,7 +347,7 @@ export class Sayac extends DurableObject {
     const gunler = this.sql.exec(`SELECT * FROM gun ORDER BY tarih DESC LIMIT 30`).toArray();
     const toplam = this.sql.exec(`SELECT COALESCE(SUM(ziyaret),0) ziyaret, COALESCE(SUM(tek),0) tek, COALESCE(SUM(duello),0) duello, COALESCE(SUM(cevrimici),0) cevrimici, COALESCE(SUM(grup),0) grup, COALESCE(SUM(soru),0) soru, COALESCE(SUM(dogru),0) dogru, COALESCE(MAX(zirve),0) zirve FROM gun`).one();
     const odalar = this.sql.exec(`SELECT deger FROM durum WHERE ad = 'odalar'`).toArray()[0]?.deger || 0;
-    return { simdi: this._say("aktif"), odalar, bugun: bugun(), gunler, toplam };
+    return { simdi: this._say("aktif"), odalar, bugun: bugun(), gunler, toplam, destek: this.sql.exec(`SELECT * FROM destek ORDER BY no DESC LIMIT 100`).toArray(), destekSayi: this._say("destek") };
   }
 }
 
@@ -550,6 +604,13 @@ export class Oda extends DurableObject {
   }
 }
 
+const kacis = (s) => String(s).replace(/[&<>"']/g, (h) => `&#${h.charCodeAt(0)};`);
+
+function destekHtml(v) {
+  const satir = v.destek.map((d) => `<li><div><b>${kacis(NEDENLER[d.tur]?.[d.neden] || d.neden)}</b>${d.soru ? ` <code>${kacis(d.soru)}</code>` : ""} <small>${new Date(d.zaman + 3 * 3600_000).toISOString().slice(0, 16).replace("T", " ")}</small><p class="m">${kacis(d.metin) || "(açıklama yok)"}</p></div><form method="post" action="/panel/sil"><input type="hidden" name="no" value="${Number(d.no)}"><button>Sil</button></form></li>`).join("");
+  return `<h2>Destek mesajları (${Number(v.destekSayi)})</h2><ul class="d">${satir || "<li>Mesaj yok.</li>"}</ul>`;
+}
+
 function panelHtml(v) {
   const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
   const g = v.gunler.find((x) => x.tarih === v.bugun) || {};
@@ -561,11 +622,13 @@ function panelHtml(v) {
   return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60"><meta name="robots" content="noindex"><title>KültüRo Panel</title><style>
 body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f6f4ff;color:#1d1b3a}main{max-width:960px;margin:0 auto;padding:20px 16px}h1{font-size:1.4rem;margin:0 0 4px}p{margin:0 0 16px;color:#555}h2{font-size:1.05rem;margin:24px 0 8px}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.k{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 2px 8px #0001}.k small{display:block;color:#666}.k b{font-size:1.7rem}.k span{display:block;font-size:.8rem;color:#888}.canli b{color:#e0323c}
+.t{overflow-x:auto}.d{list-style:none;margin:0;padding:0;background:#fff;border-radius:14px;box-shadow:0 2px 8px #0001}.d li{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #eee}.d .m{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:inherit}.d button{min-height:36px;padding:0 14px;border:1px solid #bbb;border-radius:8px;background:none;color:inherit;cursor:pointer}
 table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 8px #0001;font-size:.9rem}th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #eee}th:first-child,td:first-child{text-align:left}th{background:#1d1b3a;color:#fff;font-weight:600}.c{position:relative}.c i{position:absolute;left:0;top:4px;bottom:4px;background:#ff5c3a33;border-radius:4px}
-@media(prefers-color-scheme:dark){body{background:#14122a;color:#f4f1ff}.k,table{background:#221f40}p,.k small{color:#bbb}th,td{border-color:#333}}
-</style></head><body><main><h1>KültüRo Panel</h1><p>Sayfa 60 saniyede bir yenilenir. Kişisel veri, IP veya kalıcı kimlik tutulmaz.</p>
+@media(prefers-color-scheme:dark){body{background:#14122a;color:#f4f1ff}.k,table,.d{background:#221f40}p,.k small{color:#bbb}th,td,.d li{border-color:#333}}
+</style></head><body><main><h1>KültüRo Panel</h1><p>Sayfa 60 saniyede bir yenilenir. IP veya kalıcı kimlik tutulmaz.</p>
 <div class="g">${kart("Şu an aktif", sayi(v.simdi), "son 3 dk")}${kart("Süren çevrim içi oyun", sayi(v.odalar))}${kart("Bugün ziyaret", sayi(g.ziyaret))}${kart("Bugün en çok aynı anda", sayi(g.zirve))}${kart("Bugün oyun", sayi((g.tek || 0) + (g.duello || 0) + (g.cevrimici || 0) + (g.grup || 0)))}${kart("Bugün çözülen soru", sayi(g.soru))}</div>
+${destekHtml(v)}
 <h2>Toplam</h2><div class="g">${kart("Ziyaret", sayi(t.ziyaret))}${kart("Tek kişilik oyun", sayi(t.tek))}${kart("Aynı ekran düello", sayi(t.duello))}${kart("Çevrim içi düello", sayi(t.cevrimici))}${kart("Grup oyunu", sayi(t.grup))}${kart("Çözülen soru", sayi(t.soru), `%${oran} doğru (tek kişilik)`)}${kart("Rekor eş zamanlı", sayi(t.zirve))}</div>
-<h2>Son 30 gün</h2><table><thead><tr><th>Tarih</th><th>Ziyaret</th><th>Zirve</th><th>Tek</th><th>Düello</th><th>Çevrim içi</th><th>Grup</th><th>Soru</th></tr></thead><tbody>${satirlar || '<tr><td colspan="8">Henüz veri yok.</td></tr>'}</tbody></table>
+<h2>Son 30 gün</h2><div class="t"><table><thead><tr><th>Tarih</th><th>Ziyaret</th><th>Zirve</th><th>Tek</th><th>Düello</th><th>Çevrim içi</th><th>Grup</th><th>Soru</th></tr></thead><tbody>${satirlar || '<tr><td colspan="8">Henüz veri yok.</td></tr>'}</tbody></table></div>
 </main></body></html>`;
 }

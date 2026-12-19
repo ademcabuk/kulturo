@@ -6,6 +6,7 @@ import {
 import { Duello } from "./duel.js";
 import { Cevrimici, odaKoduAl } from "./cevrimici.js";
 import { Grup, siralamaListesi, grupYeriOku } from "./grup.js";
+import { destekBaslat, destekAc } from "./destek.js";
 import { sayaciBaslat, olay } from "./sunucu.js";
 import {
   KATEGORILER, tercihOku, tercihYaz, gecmiseEkle, tekOyunKaydet, duelloKaydet, skorOku,
@@ -310,6 +311,8 @@ $("sonraki").addEventListener("click", () => {
   if (oyun.bitti) tekBitir();
   else soruGoster();
 });
+
+$("soru-bildir").addEventListener("click", () => { if (oyun?.mevcut) destekAc(oyun.mevcut); });
 
 function jokerleriGuncelle() {
   const kapali = !oyun || oyun.cevaplandi;
@@ -666,6 +669,7 @@ function baslangic() {
   istatistikYaz();
   onYukle(t.kategoriler);
   sayaciBaslat();
+  destekBaslat();
   if (t.crol === "katil" && grupYeriOku(t.ckod)) grupBaslat(t);
 
   window.addEventListener("pageshow", (e) => { if (e.persisted && !grup) girisDon(); });

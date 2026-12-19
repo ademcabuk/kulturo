@@ -18,7 +18,7 @@ Sunucu adresi `api.kulturo.app` olursa CSP'deki `connect-src` adreslerini de de�
 ## Sunucu (Worker)
 
 - Panel: Basic Auth, SHA-256 özetleriyle sabit zamanlı karşılaştırma. IP başına dakikada 10 istek; 5 hatalı denemede 15 dakika kilit.
-- Hız sınırları (`wrangler.toml` içindeki `[[ratelimits]]`): `/kod` 60, `/oda/*` 120, `/olay` 300, `/panel` 10 istek/dakika/IP (okul/iş ağlarında çok kişi aynı IP ile çıktığı için geniş tutuldu).
+- Hız sınırları (`Sayac` nesnesinde, bellekte sayılır; `wrangler.toml` içindeki `[[ratelimits]]` canlı testte istekleri durdurmadığı için yalnızca ek katmandır): `/kod` 60, `/oda/*` 120, `/olay` 300, `/panel` 10 istek/dakika/IP (okul/iş ağlarında çok kişi aynı IP ile çıktığı için geniş tutuldu).
 - IP adresi saklanmaz; hız sınırı için tek yönlü özet kullanılır. Bu özet yalnızca hatalı panel girişinde en fazla 15 dakika tabloda kalır.
 - Odaya yalnızca `/kod` ile ayrılmış kodla bağlanılır; düello odasında en fazla 2 bağlantı, grup odasında en fazla 20 oyuncu olur. Alınıp kullanılmayan kod 2 dakikada, kapanan odanın kodu hemen serbest kalır.
 - Grup odasında soruları sunucu seçer ve her sorunun kimliğini yalnızca sırası gelince yollar. Başlatma, kilitleme ve oyuncu çıkarma yetkisi sunucuda denetlenir. Geri dönüş anahtarı 128 bit rastgeledir ve yalnızca sahibine gider.

@@ -11,6 +11,9 @@ const MAKS_AKTIF = 20000;
 const AKTIF_PENCERE_MS = 200_000;
 const MAKS_KOD = 5000;
 const KOD_TALEP_MS = 2 * 60_000;
+const SINIR = { RL_KOD: 60, RL_ODA: 120, RL_OLAY: 300, RL_PANEL: 10 };
+const SINIR_MS = 60_000;
+const MAKS_SINIR = 20000;
 const GIRIS_HAK = 5;
 const GIRIS_KILIT_MS = 15 * 60_000;
 const GUVENLIK = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
@@ -67,9 +70,8 @@ async function ipAnahtari(istek) {
 }
 
 async function sinirIcinde(env, ad, anahtar) {
-  const rl = env[ad];
-  if (!rl?.limit) return true;
-  try { return (await rl.limit({ key: anahtar })).success; } catch { return true; }
+  try { if (env[ad] && !(await env[ad].limit({ key: anahtar })).success) return false; } catch {}
+  return sayacAl(env).sinirIcinde(ad, anahtar);
 }
 
 function guvenli(yanit) {
@@ -163,6 +165,7 @@ export class Sayac extends DurableObject {
     this._sutunEkle("gun", "grup", "INTEGER DEFAULT 0");
     this._sutunEkle("kod", "kullan", "INTEGER DEFAULT 1");
     this.sonTemizlik = 0;
+    this.sayim = new Map();
   }
 
   _sutunEkle(tablo, ad, tip) {
@@ -174,6 +177,7 @@ export class Sayac extends DurableObject {
     const simdi = Date.now();
     if (!zorla && simdi - this.sonTemizlik < 15_000) return;
     this.sonTemizlik = simdi;
+    this._sayimTemizle();
     this.sql.exec(`DELETE FROM aktif WHERE son < ?`, simdi - AKTIF_PENCERE_MS);
     this.sql.exec(`DELETE FROM kod WHERE zaman < ?`, simdi - 3 * 3600_000);
     this.sql.exec(`DELETE FROM kod WHERE kullan = 0 AND zaman < ?`, simdi - KOD_TALEP_MS);
@@ -186,6 +190,25 @@ export class Sayac extends DurableObject {
 
   _artir(alan, n = 1) {
     this.sql.exec(`INSERT INTO gun (tarih, ${alan}) VALUES (?, ?) ON CONFLICT(tarih) DO UPDATE SET ${alan} = ${alan} + excluded.${alan}`, bugun(), n);
+  }
+
+  async sinirIcinde(ad, ip) {
+    const simdi = Date.now();
+    const anahtar = ad + ip;
+    let k = this.sayim.get(anahtar);
+    if (!k || simdi - k.t >= SINIR_MS) {
+      if (this.sayim.size >= MAKS_SINIR) this._sayimTemizle();
+      if (!k && this.sayim.size >= MAKS_SINIR) return false;
+      k = { t: simdi, n: 0 };
+      this.sayim.set(anahtar, k);
+    }
+    k.n += 1;
+    return k.n <= SINIR[ad];
+  }
+
+  _sayimTemizle() {
+    const simdi = Date.now();
+    for (const [a, k] of this.sayim) if (simdi - k.t >= SINIR_MS) this.sayim.delete(a);
   }
 
   async girisKilitli(ip) {

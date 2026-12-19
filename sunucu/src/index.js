@@ -16,6 +16,7 @@ const SINIR_MS = 60_000;
 const MAKS_SINIR = 20000;
 const DESTEK_MAKS = 4000;
 const DESTEK_GUN = 200;
+const DESTEK_IP_GUN = 15;
 const DESTEK_TOPLAM = 1000;
 const DESTEK_SAKLA_MS = 90 * 86400_000;
 const NEDENLER = {
@@ -23,6 +24,7 @@ const NEDENLER = {
   genel: { oneri: "Öneri", hata: "Sitede hata", diger: "Diğer" },
 };
 const GIRIS_HAK = 5;
+const MAKS_GIRIS = 5000;
 const GIRIS_KILIT_MS = 15 * 60_000;
 const GUVENLIK = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
 const TABAN = { kolay: 10, orta: 20, zor: 30 };
@@ -71,9 +73,9 @@ async function sifreDogruMu(istek, env) {
   return fark === 0;
 }
 
-async function ipAnahtari(istek) {
+async function ipAnahtari(istek, env) {
   const ip = istek.headers.get("CF-Connecting-IP") || "yerel";
-  const h = await ozet("kulturo-ip:" + ip);
+  const h = await ozet(`kulturo-ip:${env.IP_TUZ || "yerel"}:${ip}`);
   return [...h.slice(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
@@ -85,7 +87,7 @@ async function sinirIcinde(env, ad, anahtar) {
 function guvenli(yanit) {
   if (yanit.status === 101 || yanit.webSocket) return yanit;
   const y = new Response(yanit.body, yanit);
-  for (const [k, v] of Object.entries(GUVENLIK)) y.headers.set(k, v);
+  for (const [k, v] of Object.entries(GUVENLIK)) if (!y.headers.has(k)) y.headers.set(k, v);
   return y;
 }
 
@@ -96,6 +98,8 @@ export default {
     return guvenli(await isle(istek, env));
   },
 };
+
+const panelKilitli = () => new Response("Çok fazla deneme. Biraz sonra tekrar dene.", { status: 429, headers: { "Retry-After": "900", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
 
 async function isle(istek, env) {
     const url = new URL(istek.url);
@@ -110,15 +114,18 @@ async function isle(istek, env) {
       if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
       const kod = yol.slice(grup ? 6 : 5).toUpperCase();
       if (!(grup ? /^[A-Z0-9]{6}$/ : /^[A-Z0-9]{5}$/).test(kod)) return json({ hata: "geçersiz kod" }, 400);
-      if (!(await sinirIcinde(env, "RL_ODA", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      const ip = await ipAnahtari(istek, env);
+      if (!(await sinirIcinde(env, "RL_ODA", ip))) return cokFazla(origin, env);
       if (!(await sayacAl(env).kodVarMi(kod))) return json({ hata: "oda bulunamadı" }, 404);
       const ad = grup ? env.GRUP : env.ODA;
-      return ad.get(ad.idFromName(kod)).fetch(istek);
+      const ic = new Request(istek);
+      ic.headers.set("X-Ip-Ozet", ip);
+      return ad.get(ad.idFromName(kod)).fetch(ic);
     }
 
     if (yol === "/kod" && istek.method === "POST") {
       if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
-      if (!(await sinirIcinde(env, "RL_KOD", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      if (!(await sinirIcinde(env, "RL_KOD", await ipAnahtari(istek, env)))) return cokFazla(origin, env);
       const s = sayacAl(env);
       for (let d = 0; d < 8; d++) {
         let kod = "";
@@ -132,7 +139,7 @@ async function isle(istek, env) {
     if (yol === "/olay" && istek.method === "POST") {
       if (!izinliMi(origin, env)) return new Response(null, { status: 204 });
       if (Number(istek.headers.get("Content-Length") || 0) > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
-      if (!(await sinirIcinde(env, "RL_OLAY", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      if (!(await sinirIcinde(env, "RL_OLAY", await ipAnahtari(istek, env)))) return cokFazla(origin, env);
       const govde = await istek.text();
       if (govde.length > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
       let veri = {};
@@ -145,27 +152,28 @@ async function isle(istek, env) {
       const ek = cors(origin, env);
       if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
       if (Number(istek.headers.get("Content-Length") || 0) > DESTEK_MAKS) return json({ hata: "çok uzun" }, 413, ek);
-      if (!(await sinirIcinde(env, "RL_DESTEK", await ipAnahtari(istek)))) return cokFazla(origin, env);
+      const ip = await ipAnahtari(istek, env);
+      if (!(await sinirIcinde(env, "RL_DESTEK", ip))) return cokFazla(origin, env);
       const govde = await istek.text();
       if (govde.length > DESTEK_MAKS) return json({ hata: "çok uzun" }, 413, ek);
       const kayit = destekCoz(govde);
       if (!kayit) return json({ hata: "geçersiz mesaj" }, 400, ek);
-      return (await sayacAl(env).destekEkle(kayit)) ? json({ tamam: true }, 200, ek) : cokFazla(origin, env);
+      return (await sayacAl(env).destekEkle(kayit, ip)) ? json({ tamam: true }, 200, ek) : cokFazla(origin, env);
     }
 
     if (yol === "/panel" || yol === "/panel/veri" || yol === "/panel/sil") {
-      const ip = await ipAnahtari(istek);
+      const ip = await ipAnahtari(istek, env);
       const sayac = sayacAl(env);
       if (!(await sinirIcinde(env, "RL_PANEL", ip)) || (await sayac.girisKilitli(ip))) {
-        return new Response("Çok fazla deneme. Biraz sonra tekrar dene.", { status: 429, headers: { "Retry-After": "900", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
+        return panelKilitli();
       }
       if (!(await sifreDogruMu(istek, env))) {
-        if (istek.headers.has("Authorization")) await sayac.girisHatasi(ip);
+        if (istek.headers.has("Authorization") && !(await sayac.girisHatasi(ip))) return panelKilitli();
         return new Response("Giriş gerekli", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="KultuRo Panel", charset="UTF-8"', "Cache-Control": "no-store" } });
       }
       await sayac.girisBasarili(ip);
       if (yol === "/panel/sil") {
-        if (istek.method !== "POST" || istek.headers.get("Sec-Fetch-Site") !== "same-origin") return json({ hata: "izin yok" }, 403);
+        if (istek.method !== "POST" || istek.headers.get("Sec-Fetch-Site") !== "same-origin" || origin !== url.origin) return json({ hata: "izin yok" }, 403);
         if (Number(istek.headers.get("Content-Length") || 0) > 200) return json({ hata: "çok uzun" }, 413);
         const no = Number(new URLSearchParams((await istek.text()).slice(0, 200)).get("no"));
         if (Number.isSafeInteger(no) && no > 0) await sayac.destekSil(no);
@@ -173,7 +181,7 @@ async function isle(istek, env) {
       }
       const veri = await sayacAl(env).ozet();
       if (yol === "/panel/veri") return json(veri);
-      return new Response(panelHtml(veri), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" } });
+      return new Response(panelHtml(veri), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "same-origin", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" } });
     }
 
     if (yol === "/") return new Response("KültüRo sunucusu", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -205,7 +213,8 @@ export class Sayac extends DurableObject {
     this._sutunEkle("gun", "grup", "INTEGER DEFAULT 0");
     this._sutunEkle("kod", "kullan", "INTEGER DEFAULT 1");
     this.sonTemizlik = 0;
-    this.sayim = new Map();
+    this.sayim = Object.fromEntries(Object.keys(SINIR).map((ad) => [ad, new Map()]));
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS destek_ip (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, ilk INTEGER NOT NULL)`);
   }
 
   _sutunEkle(tablo, ad, tip) {
@@ -217,7 +226,8 @@ export class Sayac extends DurableObject {
     const simdi = Date.now();
     if (!zorla && simdi - this.sonTemizlik < 15_000) return;
     this.sonTemizlik = simdi;
-    this._sayimTemizle();
+    Object.values(this.sayim).forEach((s) => this._sayimTemizle(s));
+    this.sql.exec(`DELETE FROM destek_ip WHERE ilk < ?`, simdi - 86400_000);
     this.sql.exec(`DELETE FROM aktif WHERE son < ?`, simdi - AKTIF_PENCERE_MS);
     this.sql.exec(`DELETE FROM kod WHERE zaman < ?`, simdi - 3 * 3600_000);
     this.sql.exec(`DELETE FROM kod WHERE kullan = 0 AND zaman < ?`, simdi - KOD_TALEP_MS);
@@ -235,21 +245,25 @@ export class Sayac extends DurableObject {
 
   async sinirIcinde(ad, ip) {
     const simdi = Date.now();
-    const anahtar = ad + ip;
-    let k = this.sayim.get(anahtar);
+    const sayim = this.sayim[ad];
+    let k = sayim.get(ip);
     if (!k || simdi - k.t >= SINIR_MS) {
-      if (this.sayim.size >= MAKS_SINIR) this._sayimTemizle();
-      if (!k && this.sayim.size >= MAKS_SINIR) return false;
+      sayim.delete(ip);
+      if (sayim.size >= MAKS_SINIR) this._sayimTemizle(sayim);
+      if (sayim.size >= MAKS_SINIR) sayim.delete(sayim.keys().next().value);
       k = { t: simdi, n: 0 };
-      this.sayim.set(anahtar, k);
+      sayim.set(ip, k);
     }
     k.n += 1;
     return k.n <= SINIR[ad];
   }
 
-  _sayimTemizle() {
+  _sayimTemizle(sayim) {
     const simdi = Date.now();
-    for (const [a, k] of this.sayim) if (simdi - k.t >= SINIR_MS) this.sayim.delete(a);
+    for (const [a, k] of sayim) {
+      if (simdi - k.t < SINIR_MS) break;
+      sayim.delete(a);
+    }
   }
 
   async girisKilitli(ip) {
@@ -260,12 +274,19 @@ export class Sayac extends DurableObject {
   async girisHatasi(ip) {
     this._temizle();
     const simdi = Date.now();
-    if (this._say("giris") >= 5000) return;
-    const g = this.sql.exec(`SELECT n, son FROM giris WHERE ip = ?`, ip).toArray()[0] || { n: 0, son: 0 };
+    const eski = this.sql.exec(`SELECT n, son FROM giris WHERE ip = ?`, ip).toArray()[0];
+    if (!eski && this._say("giris") >= MAKS_GIRIS) {
+      this._temizle(true);
+      const fazla = this._say("giris") - MAKS_GIRIS + 1;
+      if (fazla > 0) this.sql.exec(`DELETE FROM giris WHERE ip IN (SELECT ip FROM giris WHERE kilit < ? ORDER BY son LIMIT ?)`, simdi, fazla);
+      if (this._say("giris") >= MAKS_GIRIS) return false;
+    }
+    const g = eski || { n: 0, son: 0 };
     let n = simdi - g.son > GIRIS_KILIT_MS ? 1 : g.n + 1;
     let kilit = 0;
     if (n >= GIRIS_HAK) { kilit = simdi + GIRIS_KILIT_MS; n = 0; }
     this.sql.exec(`INSERT OR REPLACE INTO giris (ip, n, kilit, son) VALUES (?, ?, ?, ?)`, ip, n, kilit, simdi);
+    return true;
   }
 
   async girisBasarili(ip) {
@@ -311,11 +332,15 @@ export class Sayac extends DurableObject {
     return this.sql.exec(`SELECT 1 FROM kod WHERE kod = ? AND zaman > ?`, kod, Date.now() - 3 * 3600_000).toArray().length > 0;
   }
 
-  async destekEkle(k) {
+  async destekEkle(k, ip) {
     this._temizle();
     const simdi = Date.now();
     const bugunku = this.sql.exec(`SELECT COUNT(*) n FROM destek WHERE zaman > ?`, simdi - 86400_000).one().n;
     if (bugunku >= DESTEK_GUN || this._say("destek") >= DESTEK_TOPLAM) return false;
+    const kisi = this.sql.exec(`SELECT n, ilk FROM destek_ip WHERE ip = ?`, ip).toArray()[0];
+    const gecerli = kisi && simdi - kisi.ilk < 86400_000;
+    if (gecerli && kisi.n >= DESTEK_IP_GUN) return false;
+    this.sql.exec(`INSERT OR REPLACE INTO destek_ip (ip, n, ilk) VALUES (?, ?, ?)`, ip, gecerli ? kisi.n + 1 : 1, gecerli ? kisi.ilk : simdi);
     this.sql.exec(`INSERT INTO destek (zaman, tur, neden, soru, metin) VALUES (?, ?, ?, ?, ?)`, simdi, k.tur, k.neden, k.soru, k.metin);
     return true;
   }
@@ -591,10 +616,17 @@ export class Oda extends DurableObject {
     await this.ctx.storage.deleteAlarm();
   }
 
+  async _bosalt() {
+    this.S = { durum: "bos" };
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm();
+  }
+
   async _ayril(ws) {
     const S = this.S;
     const o = this._ek(ws).o;
     try { ws.close(1000, "ayrildi"); } catch {}
+    if (S.durum === "bos" && !this._soketler().some((x) => x !== ws && x.readyState === 1)) return this._bosalt();
     if (o !== 0 && o !== 1) return this._alarmKur();
     if (S.durum === "oyun") {
       this._gonder(this._oyuncuSoketi(1 - o), { t: "rakip-ayrildi" });

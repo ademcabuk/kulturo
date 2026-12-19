@@ -91,14 +91,15 @@ export class Grup {
       try { m = JSON.parse(e.data); } catch { return; }
       this._mesaj(m);
     });
-    ws.addEventListener("close", () => {
-      if (this.ws === ws) this._koptu();
+    ws.addEventListener("close", (e) => {
+      if (this.ws === ws) this._koptu(e.code === 1008);
     });
   }
 
-  _koptu() {
+  _koptu(mesgul = false) {
     if (this.kapandi) return;
     clearInterval(this.ping);
+    if (!this.sen && mesgul) return this._hata("Oda şu an çok yoğun. Birkaç saniye sonra tekrar dene.");
     if (!this.sen) return this._hata(this.anahtar || this.rol === "katil" ? "Odaya bağlanılamadı. Kodu ve internetini kontrol et." : "Sunucuya bağlanılamadı. Tekrar dene.");
     if (this.deneme >= DENEME) return this._hata("Bağlantı koptu ve odaya dönülemedi.");
     this.deneme += 1;

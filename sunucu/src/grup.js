@@ -4,7 +4,9 @@ import { adTemizle, adUygunMu } from "./ad.js";
 import { KATEGORILER, ZORLUK_KISA, BOSTA_MS, sayacAl, ekOku, gonder, mesajCoz, karistir } from "./ortak.js";
 
 const MAKS_OYUNCU = 20;
-const MAKS_SOKET = 40;
+const MAKS_SOKET = 60;
+const MAKS_BEKLEYEN = 25;
+const MAKS_ATILAN = 50;
 const BEKLEME_MS = 30 * 60_000;
 const KOPUK_MS = 90_000;
 const SONUC_MS = 2 * 60_000;
@@ -87,15 +89,28 @@ export class Grup extends DurableObject {
   async fetch(istek) {
     await this._yukle();
     const [istemci, sunucu] = Object.values(new WebSocketPair());
+    const ip = istek.headers.get("X-Ip-Ozet") || "";
+    const simdi = Date.now();
+    if (this._soketler().length >= MAKS_SOKET) {
+      for (const ws of this._soketler()) {
+        const ek = ekOku(ws);
+        if (!(ek.o > 0) && simdi - (ek.t || 0) >= BOSTA_MS) this._reddet(ws, "Bağlantı zaman aşımına uğradı.");
+      }
+    }
     const acik = this._soketler();
-    if (acik.length >= MAKS_SOKET) {
-      const bosta = acik.filter((ws) => !(ekOku(ws).o > 0)).sort((a, b) => (ekOku(a).t || 0) - (ekOku(b).t || 0))[0];
-      if (bosta) this._reddet(bosta, "Bağlantı zaman aşımına uğradı.");
+    const bekleyen = acik.map(ekOku).filter((ek) => !(ek.o > 0) && ek.ip === ip).length;
+    if (acik.length >= MAKS_SOKET || bekleyen >= MAKS_BEKLEYEN) {
+      sunucu.accept();
+      try { sunucu.close(1008, "oda meşgul"); } catch {}
+      return new Response(null, { status: 101, webSocket: istemci });
     }
     this.ctx.acceptWebSocket(sunucu);
-    sunucu.serializeAttachment({ o: 0, t: Date.now() });
-    if (!this.S.kod) this.S.kod = new URL(istek.url).pathname.slice(6).toUpperCase();
-    await this._alarmKur();
+    sunucu.serializeAttachment({ o: 0, t: simdi, ip });
+    if (this.S.kod) await this._alarmKur();
+    else {
+      this.S.kod = new URL(istek.url).pathname.slice(6).toUpperCase();
+      await this._kaydet();
+    }
     return new Response(null, { status: 101, webSocket: istemci });
   }
 
@@ -134,12 +149,19 @@ export class Grup extends DurableObject {
   async _koptu(ws) {
     await this._yukle();
     try { ws.close(1000, "kapandi"); } catch {}
+    if (this.S.durum === "bos" && !this._soketler().some((x) => x !== ws)) return this._bosalt();
     const p = this._oyuncu(ws);
     if (!p || this._soketler().some((x) => x !== ws && ekOku(x).o === p.no)) return this._alarmKur();
     p.kopuk = Date.now();
     if (this.S.durum === "bekliyor") this._odaYayinla(ws);
     if (this.S.durum === "oyun" && this._hepsiCevapladi(ws)) return this._coz();
     await this._kaydet();
+  }
+
+  async _bosalt() {
+    this.S = { durum: "bos" };
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm();
   }
 
   async alarm() {
@@ -206,7 +228,7 @@ export class Grup extends DurableObject {
     for (let i = 2; S.oyuncular.some((p) => kucuk(p.ad) === kucuk(son)); i++) son = `${[...ad].slice(0, 13).join("").trim()} ${i}`;
     S.sonNo = (S.sonNo || 0) + 1;
     const anahtar = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
-    S.oyuncular.push({ no: S.sonNo, ad: son, anahtar, puan: 0, dogru: 0, kopuk: 0, secim: null, kazanc: 0 });
+    S.oyuncular.push({ no: S.sonNo, ad: son, anahtar, ip: ekOku(ws).ip || "", puan: 0, dogru: 0, kopuk: 0, secim: null, kazanc: 0 });
     ws.serializeAttachment({ ...ekOku(ws), o: S.sonNo });
     gonder(ws, { t: "hosgeldin", sen: S.sonNo, anahtar });
     return S.sonNo;
@@ -248,6 +270,8 @@ export class Grup extends DurableObject {
     const S = this.S;
     if (S.durum === "bos") return this._reddet(ws, "Böyle bir oda bulunamadı. Kodu kontrol et.");
     if (S.durum !== "bekliyor") return this._reddet(ws, "Bu odada oyun zaten başladı.");
+    const ip = ekOku(ws).ip;
+    if (ip && S.atilanlar?.includes(ip) && !S.oyuncular.some((p) => p.ip === ip)) return this._reddet(ws, "Bu odadan çıkarıldığın için tekrar giremezsin.");
     if (S.kilit) return this._reddet(ws, "Oda kurucusu odayı kilitledi.");
     if (S.oyuncular.length >= MAKS_OYUNCU) return this._reddet(ws, `Oda dolu (en fazla ${MAKS_OYUNCU} kişi).`);
     const ad = this._adAl(ws, m);
@@ -304,6 +328,7 @@ export class Grup extends DurableObject {
     if (!p) return;
     const ws = this._soketi(p.no);
     S.oyuncular = S.oyuncular.filter((x) => x !== p);
+    if (p.ip) S.atilanlar = [...(S.atilanlar || []).filter((x) => x !== p.ip), p.ip].slice(-MAKS_ATILAN);
     if (ws) {
       ws.serializeAttachment({ o: -1, t: Date.now() });
       this._reddet(ws, "Oda kurucusu seni odadan çıkardı.");
@@ -354,6 +379,7 @@ export class Grup extends DurableObject {
     S.indeks += 1;
     if (S.indeks >= S.sorular.length) return this._bitir();
     for (const p of S.oyuncular) { p.secim = null; p.kazanc = 0; }
+    S.cozuldu = false;
     S.acildi = Date.now();
     S.zaman = S.acildi + S.ayar.sure * 1000 + GECIKME_MS;
     S.tur = "coz";
@@ -390,7 +416,8 @@ export class Grup extends DurableObject {
 
   async _coz() {
     const S = this.S;
-    if (S.durum !== "oyun") return;
+    if (S.cozuldu || S.durum !== "oyun") return;
+    S.cozuldu = true;
     for (const p of S.oyuncular) {
       p.puan += p.kazanc;
       if (p.kazanc) p.dogru += 1;
@@ -432,9 +459,7 @@ export class Grup extends DurableObject {
       ws.serializeAttachment({ o: -1, t: Date.now() });
       try { ws.close(1000, "bitti"); } catch {}
     }
-    this.S = { durum: "bos" };
-    await this.ctx.storage.deleteAll();
-    await this.ctx.storage.deleteAlarm();
+    await this._bosalt();
     const sayac = sayacAl(this.env);
     if (sayildi) await sayac.odaDurum(-1).catch(() => {});
     if (kod) await sayac.kodBirak(kod).catch(() => {});

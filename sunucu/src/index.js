@@ -14,13 +14,15 @@ const MAKS_AKTIF = 20000;
 const AKTIF_PENCERE_MS = 200_000;
 const MAKS_KOD = 5000;
 const KOD_TALEP_MS = 2 * 60_000;
-const SINIR = { RL_KOD: 60, RL_ODA: 120, RL_OLAY: 300, RL_PANEL: 30, RL_DESTEK: 5, RL_KOPRU: 600 };
+const SINIR = { RL_KOD: 60, RL_ODA: 120, RL_OLAY: 300, RL_PANEL: 30, RL_DESTEK: 5, RL_KOPRU: 600, RL_BAGLANTI: 10 };
 const SINIR_MS = 60_000;
 const MAKS_SINIR = 20000;
 const KOPRU_MESAJ = 4000;
 const KOPRU_TOPLAM = 120;
-const KOPRU_IP = 40;
+const KOPRU_IP = 10;
+const KOPRU_OLU_MS = 150_000;
 const KOPRU_GUN_SN = 60_000;
+const KOPRU_IP_GUN_SN = 7200;
 const DESTEK_MAKS = 4000;
 const DESTEK_GUN = 200;
 const DESTEK_IP_GUN = 15;
@@ -159,7 +161,7 @@ async function isle(istek, env) {
         const kimlik = env.KOPRU.newUniqueId();
         if (!(await sayacAl(env).kopruAl(kimlik.toString(), ip))) return cokFazla(origin, env);
         const yanit = await env.KOPRU.get(kimlik).fetch(`https://kopru/${grup ? "grup" : "oda"}/${kod}`, { headers: { "X-Ip-Ozet": ip } });
-        console.log(JSON.stringify({ olay: "yedek", tur: grup ? "grup" : "oda", ...agBilgisi(istek) }));
+        if (await sinirIcinde(env, "RL_BAGLANTI", ip)) console.log(JSON.stringify({ olay: "yedek", tur: grup ? "grup" : "oda", ...agBilgisi(istek) }));
         const y = new Response(yanit.body, yanit);
         for (const [k, v] of Object.entries(cors(origin, env))) y.headers.set(k, v);
         return y;
@@ -175,11 +177,15 @@ async function isle(istek, env) {
       const ek = cors(origin, env);
       if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
       if (Number(istek.headers.get("Content-Length") || 0) > KOPRU_MESAJ * 3) return json({ hata: "çok uzun" }, 413, ek);
-      if (!(await sinirIcinde(env, "RL_KOPRU", await ipAnahtari(istek, env)))) return cokFazla(origin, env);
+      const ip = await ipAnahtari(istek, env);
+      if (!(await sinirIcinde(env, "RL_KOPRU", ip))) return cokFazla(origin, env);
       const metin = await istek.text();
       if (metin.length > KOPRU_MESAJ) return json({ hata: "çok uzun" }, 413, ek);
       let kimlik;
       try { kimlik = env.KOPRU.idFromString(yol.slice(7)); } catch { return json({ hata: "geçersiz bağlantı" }, 400, ek); }
+      const durum = await sayacAl(env).kopruVarMi(kimlik.toString(), ip);
+      if (durum === "baska" && (await sinirIcinde(env, "RL_BAGLANTI", ip))) console.log(JSON.stringify({ olay: "yedek-ip-farkli", ...agBilgisi(istek) }));
+      if (durum !== "var") return new Response(null, { status: 410, headers: ek });
       return new Response(null, { status: (await env.KOPRU.get(kimlik).gonder(metin)) ? 204 : 410, headers: ek });
     }
 
@@ -199,12 +205,15 @@ async function isle(istek, env) {
     if (yol === "/olay" && istek.method === "POST") {
       if (!izinliMi(origin, env)) return new Response(null, { status: 204 });
       if (Number(istek.headers.get("Content-Length") || 0) > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
-      if (!(await sinirIcinde(env, "RL_OLAY", await ipAnahtari(istek, env)))) return cokFazla(origin, env);
+      const ip = await ipAnahtari(istek, env);
+      if (!(await sinirIcinde(env, "RL_OLAY", ip))) return cokFazla(origin, env);
       const govde = await istek.text();
       if (govde.length > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
       let veri = {};
       try { veri = JSON.parse(govde); } catch {}
-      if (veri?.t === "baglanti") baglantiYaz(veri, istek);
+      const baglanti = veri?.t === "baglanti";
+      if (baglanti && !(await sinirIcinde(env, "RL_BAGLANTI", ip))) return new Response(null, { status: 204, headers: cors(origin, env) });
+      if (baglanti) baglantiYaz(veri, istek);
       await sayacAl(env).olay(veri);
       return new Response(null, { status: 204, headers: cors(origin, env) });
     }
@@ -275,6 +284,8 @@ export class Sayac extends DurableObject {
     this._sutunEkle("gun", "kopuk", "INTEGER DEFAULT 0");
     this._sutunEkle("gun", "kopru", "INTEGER DEFAULT 0");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kopru (id TEXT PRIMARY KEY, ip TEXT NOT NULL, bas INTEGER NOT NULL)`);
+    this._sutunEkle("kopru", "son", "INTEGER DEFAULT 0");
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS kopru_ip (ip TEXT NOT NULL, tarih TEXT NOT NULL, sn INTEGER NOT NULL, PRIMARY KEY (ip, tarih))`);
     this._sutunEkle("kod", "kullan", "INTEGER DEFAULT 1");
     this.sonTemizlik = 0;
     this.sayim = Object.fromEntries(Object.keys(SINIR).map((ad) => [ad, new Map()]));
@@ -291,6 +302,7 @@ export class Sayac extends DurableObject {
     if (!zorla && simdi - this.sonTemizlik < 15_000) return;
     this.sonTemizlik = simdi;
     Object.values(this.sayim).forEach((s) => this._sayimTemizle(s));
+    this.sql.exec(`DELETE FROM kopru_ip WHERE tarih < ?`, bugun());
     this.sql.exec(`DELETE FROM destek_ip WHERE ilk < ?`, simdi - 86400_000);
     this.sql.exec(`DELETE FROM aktif WHERE son < ?`, simdi - AKTIF_PENCERE_MS);
     this.sql.exec(`DELETE FROM kod WHERE zaman < ?`, simdi - 3 * 3600_000);
@@ -415,22 +427,43 @@ export class Sayac extends DurableObject {
     this.sql.exec(`DELETE FROM destek WHERE no = ?`, no);
   }
 
-  async kopruAl(id, ip) {
+  _kopruSuresi(ip) {
     const simdi = Date.now();
-    for (const k of this.sql.exec(`SELECT id FROM kopru WHERE bas < ?`, simdi - KOPRU_MS - 60_000).toArray()) this.kopruBirak(k.id);
-    const { n, sure } = this.sql.exec(`SELECT COUNT(*) n, COALESCE(SUM(? - bas), 0) sure FROM kopru`, simdi).one();
-    const kisi = this.sql.exec(`SELECT COUNT(*) n FROM kopru WHERE ip = ?`, ip).one().n;
+    const acik = this.sql.exec(`SELECT COALESCE(SUM(? - bas), 0) toplam, COALESCE(SUM(CASE WHEN ip = ? THEN ? - bas ELSE 0 END), 0) kisi FROM kopru`, simdi, ip, simdi).one();
     const gun = this.sql.exec(`SELECT kopru FROM gun WHERE tarih = ?`, bugun()).toArray()[0]?.kopru || 0;
-    if (n >= KOPRU_TOPLAM || kisi >= KOPRU_IP || gun + sure / 1000 >= KOPRU_GUN_SN) return false;
-    this.sql.exec(`INSERT INTO kopru (id, ip, bas) VALUES (?, ?, ?)`, id, ip, simdi);
+    const kisi = this.sql.exec(`SELECT sn FROM kopru_ip WHERE ip = ? AND tarih = ?`, ip, bugun()).toArray()[0]?.sn || 0;
+    return gun + acik.toplam / 1000 < KOPRU_GUN_SN && kisi + acik.kisi / 1000 < KOPRU_IP_GUN_SN;
+  }
+
+  async kopruAl(id, ip) {
+    this._temizle();
+    const simdi = Date.now();
+    for (const k of this.sql.exec(`SELECT id, MAX(son, bas) son FROM kopru WHERE MAX(son, bas) < ? OR bas < ?`, simdi - KOPRU_OLU_MS, simdi - KOPRU_MS - 60_000).toArray()) await this.kopruBirak(k.id, k.son + 60_000);
+    const { n, kisi } = this.sql.exec(`SELECT COUNT(*) n, COALESCE(SUM(ip = ?), 0) kisi FROM kopru`, ip).one();
+    if (n >= KOPRU_TOPLAM || kisi >= KOPRU_IP || !this._kopruSuresi(ip)) return false;
+    this.sql.exec(`INSERT INTO kopru (id, ip, bas, son) VALUES (?, ?, ?, ?)`, id, ip, simdi, simdi);
     return true;
   }
 
-  async kopruBirak(id) {
-    const k = this.sql.exec(`SELECT bas FROM kopru WHERE id = ?`, id).toArray()[0];
+  async kopruVarMi(id, ip) {
+    const k = this.sql.exec(`SELECT ip FROM kopru WHERE id = ?`, id).toArray()[0];
+    return !k ? "yok" : k.ip === ip ? "var" : "baska";
+  }
+
+  async kopruSurer(id) {
+    const k = this.sql.exec(`SELECT ip FROM kopru WHERE id = ?`, id).toArray()[0];
+    if (!k) return false;
+    this.sql.exec(`UPDATE kopru SET son = ? WHERE id = ?`, Date.now(), id);
+    return this._kopruSuresi(k.ip);
+  }
+
+  async kopruBirak(id, bitis = Date.now()) {
+    const k = this.sql.exec(`SELECT ip, bas FROM kopru WHERE id = ?`, id).toArray()[0];
     if (!k) return;
+    const sn = Math.max(0, Math.ceil((bitis - k.bas) / 1000));
     this.sql.exec(`DELETE FROM kopru WHERE id = ?`, id);
-    this._artir("kopru", Math.ceil((Date.now() - k.bas) / 1000));
+    this._artir("kopru", sn);
+    this.sql.exec(`INSERT INTO kopru_ip (ip, tarih, sn) VALUES (?, ?, ?) ON CONFLICT(ip, tarih) DO UPDATE SET sn = sn + excluded.sn`, k.ip, bugun(), sn);
   }
 
   async kodKullan(kod) {

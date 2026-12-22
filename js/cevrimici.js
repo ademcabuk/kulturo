@@ -61,6 +61,7 @@ export class Cevrimici {
   _baglan() {
     if (this.kapandi) return;
     this.acildi = false;
+    this.mesajGeldi = false;
     const ws = new OyunSoketi(`/oda/${this.kod}`);
     this.ws = ws;
     ws.addEventListener("open", () => {
@@ -74,18 +75,20 @@ export class Cevrimici {
       if (this.ws !== ws) return;
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
+      this.mesajGeldi = true;
       this._mesaj(m);
     });
     ws.addEventListener("close", (e) => {
       if (this.ws !== ws || this.kapandi || this.bitti) return;
       clearInterval(this.ping);
-      if (!this.acildi) return this._ilkHata(e.code);
+      if (!this.acildi || (e.code === 1008 && !this.mesajGeldi)) return this._ilkHata(e.code);
       this._hata("Bağlantı koptu.");
     });
   }
 
   async _ilkHata(kapanis) {
     if (this.kapandi) return;
+    if (kapanis === 1008) return this._hata("Bu oda dolu.");
     this._lobi("Bağlantı kontrol ediliyor…");
     const { durum, sonuc } = await baglantiYoklat(`/oda/${this.kod}`);
     if (this.kapandi) return;

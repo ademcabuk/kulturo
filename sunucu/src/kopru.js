@@ -2,7 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { sayacAl } from "./ortak.js";
 
 export const KOPRU_MS = 45 * 60_000;
-const SESSIZ_MS = 45_000;
+const SESSIZ_MS = 75_000;
+const DENETIM = 6;
 const MAKS_KUYRUK = 300;
 const YAZ = new TextEncoder();
 
@@ -24,7 +25,9 @@ export class Kopru extends DurableObject {
       if (!ws) throw new Error("soket yok");
       this.ws = ws;
       this._yaz(`event: kopru\ndata: ${kimlik}\n\n`);
-      ws.addEventListener("message", (e) => this._yaz(`data: ${e.data}\n\n`));
+      ws.addEventListener("message", (e) => {
+        if (typeof e.data === "string") this._yaz(`data: ${e.data.replace(/[\r\n]+/g, " ")}\n\n`);
+      });
       ws.addEventListener("close", (e) => this._bitir(e.code));
       ws.addEventListener("error", () => this._bitir(1011));
       ws.accept();
@@ -34,10 +37,14 @@ export class Kopru extends DurableObject {
     }
     this.son = Date.now();
     this.bas = this.son;
-    this.nabiz = setInterval(() => {
+    let tik = 0;
+    this.nabiz = setInterval(async () => {
+      if (!this.acik) return clearInterval(this.nabiz);
       const simdi = Date.now();
-      if (simdi - this.son > SESSIZ_MS || simdi - this.bas > KOPRU_MS) this._bitir(1000);
-      else this._yaz(": \n\n");
+      if (simdi - this.son > SESSIZ_MS || simdi - this.bas > KOPRU_MS) return this._bitir(1000);
+      this._yaz(": \n\n");
+      tik += 1;
+      if (tik % DENETIM === 0 && !(await sayacAl(this.env).kopruSurer(kimlik).catch(() => true))) await this._bitir(1000);
     }, 10_000);
     return new Response(akis, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform" } });
   }

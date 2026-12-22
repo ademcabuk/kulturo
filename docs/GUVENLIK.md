@@ -37,6 +37,7 @@ Workers Logs açık ama `invocation_logs = false`: Cloudflare istek ayrıntılar
 
 - `olay: "baglanti"`: istemci oyun bağlantısını açamadığında gönderir. Kapanış kodu, `/oda/KOD` ya da `/grup/KOD` yoklamasının HTTP durumu, deneme sayısı, Cloudflare veri merkezi, ülke, ASN ve sağlayıcı adı yazılır. IP ve tarayıcı bilgisi yazılmaz. Panelde "Bugün bağlantı sorunu" olarak sayılır.
 - `olay: "yedek"`: oyuncu yedek bağlantı yoluyla girdi. Veri merkezi, ülke, ASN ve sağlayıcı adı yazılır.
+- `baglanti`, `yedek` ve `yedek-ip-farkli` satırları IP başına dakikada toplam 10 ile sınırlıdır.
 - `olay: "hata"`: Worker içinde yakalanmayan hata (yolun ilk 12 karakteri ve hata metni).
 
 Yoklama: `/oda/KOD` ve `/grup/KOD` WebSocket olmadan çağrılınca kod yoksa 404, varsa 426 döner. Böylece istemci "oda yok" ile "ağ WebSocket'i engelliyor" durumunu ayırt eder.
@@ -48,6 +49,6 @@ Kayıtları görmek için: `npx wrangler tail kulturo --cwd sunucu` ya da Cloudf
 Bazı iPhone'larda WebSocket isteği sunucuya ulaşmıyor, normal HTTPS istekleri ulaşıyor. İstemci bu durumda `js/soket.js` içinde yedek yola geçer:
 
 - `GET /akis/oda/KOD` ya da `/akis/grup/KOD`: sunucudan gelen mesajlar (EventSource). Kod, köken ve `RL_ODA` kontrolleri WebSocket ile aynıdır.
-- `POST /kopru/KIMLIK`: oyuncunun mesajı (en çok 4000 karakter, IP başına dakikada 600). Kimlik 64 haneli Durable Object kimliğidir ve yalnızca bağlantının sahibine gönderilir.
+- `POST /kopru/KIMLIK`: oyuncunun mesajı (en çok 4000 karakter, IP başına dakikada 600). Kimlik 64 haneli Durable Object kimliğidir ve yalnızca bağlantının sahibine gönderilir. `Sayac` içinde bu kimlik ve IP özetiyle açık bir bağlantı yoksa 410 döner, nesne hiç çağrılmaz. IP uymadığında `olay: "yedek-ip-farkli"` yazılır.
 - `Kopru` nesnesi mesajları odaya WebSocket ile taşır. Odadaki bütün kurallar aynen geçerlidir.
-- Yedek bağlantı açıkken nesne uykuya geçemediği için süre kotası harcar. Sınırlar: aynı anda toplam 120, IP başına 40, bağlantı başına 45 dakika, günde toplam 60.000 saniye. 45 saniye ses çıkmayan bağlantı kapanır.
+- Yedek bağlantı açıkken nesne uykuya geçemediği için süre kotası harcar. Sınırlar: aynı anda toplam 120, IP başına 10, bağlantı başına 45 dakika, günde toplam 60.000 saniye, IP başına günde 7.200 saniye (dakikada bir denetlenir; 2,5 dakika haber vermeyen kayıt ölü sayılıp silinir). 75 saniye ses çıkmayan bağlantı kapanır.

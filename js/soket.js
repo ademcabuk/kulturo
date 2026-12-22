@@ -1,7 +1,8 @@
 import { SUNUCU, SUNUCU_WS, baglantiYoklat } from "./sunucu.js";
 
 const YER = "kulturo:yedek";
-const ACILMA_MS = 6000;
+const ACILMA_MS = 10_000;
+const YEDEK_ACILMA_MS = 12_000;
 const POSTA_MS = 8000;
 
 let yedek = false;
@@ -42,14 +43,20 @@ export class OyunSoketi extends EventTarget {
       this._acildi();
     });
     ws.addEventListener("message", (e) => { if (!bitti) this._mesaj(e.data); });
-    ws.addEventListener("close", (e) => { if (this.readyState === 0) olmadi(); else this._kapandi(e.code); });
+    ws.addEventListener("close", (e) => {
+      if (bitti) return;
+      if (this.readyState === 0 && e.code !== 1008) { olmadi(); return; }
+      bitti = true;
+      clearTimeout(sure);
+      this._kapandi(e.code);
+    });
   }
 
   _yedekAc() {
     this.ws = null;
     const es = new EventSource(`${SUNUCU}/akis${this.yol}`);
     this.es = es;
-    const sure = setTimeout(() => bitir(1006), ACILMA_MS * 2);
+    const sure = setTimeout(() => bitir(1006), YEDEK_ACILMA_MS);
     const bitir = (kod) => {
       clearTimeout(sure);
       es.close();
@@ -60,11 +67,13 @@ export class OyunSoketi extends EventTarget {
       clearTimeout(sure);
       this.kimlik = e.data;
       if (this.readyState !== 0) { this._postala(""); es.close(); return; }
-      yedekYaz(true);
       addEventListener("pagehide", this._ayril);
       this._acildi();
     });
-    es.addEventListener("message", (e) => this._mesaj(e.data));
+    es.addEventListener("message", (e) => {
+      if (!yedek && !e.data.startsWith('{"t":"hata"')) yedekYaz(true);
+      this._mesaj(e.data);
+    });
     es.addEventListener("kapandi", (e) => bitir(Number(e.data) || 1006));
     es.addEventListener("error", () => bitir(1006));
   }

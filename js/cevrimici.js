@@ -1,6 +1,6 @@
 import { kategoriYukle, Zamanlayici, zamanlayiciKaydet } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
-import { SUNUCU, SUNUCU_WS } from "./sunucu.js";
+import { SUNUCU, SUNUCU_WS, BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
 
 const HARFLER = ["A", "B", "C", "D"];
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
@@ -39,6 +39,7 @@ export class Cevrimici {
     this.cevaplandi = false;
     this.kapandi = false;
     this.zaman = null;
+    this.ilkDeneme = 0;
     this._tus = this._tus.bind(this);
     this._tik = this._tik.bind(this);
   }
@@ -53,27 +54,55 @@ export class Cevrimici {
       catch { return this._hata("Sorular hazırlanamadı."); }
     }
     document.addEventListener("keydown", this._tus);
+    this._baglan();
+  }
+
+  _baglan() {
+    if (this.kapandi) return;
     let ws;
-    try { ws = new WebSocket(`${SUNUCU_WS}/oda/${this.kod}`); } catch { return this._hata("Sunucuya bağlanılamadı."); }
+    this.acildi = false;
+    try { ws = new WebSocket(`${SUNUCU_WS}/oda/${this.kod}`); } catch { return this._ilkHata(0); }
     this.ws = ws;
     ws.addEventListener("open", () => {
+      if (this.ws !== ws) return;
+      this.acildi = true;
       if (this.rol === "kur") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar, sorular: this.hostSorular.map((s) => s.id) });
       else this._gonder({ t: "katil", ad: this.ad });
       this.ping = setInterval(() => this._gonder({ t: "ping" }), 25_000);
     });
     ws.addEventListener("message", (e) => {
+      if (this.ws !== ws) return;
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       this._mesaj(m);
     });
-    ws.addEventListener("close", () => {
-      if (!this.kapandi && !this.bitti) this._hata("Bağlantı koptu.");
+    ws.addEventListener("close", (e) => {
+      if (this.ws !== ws || this.kapandi || this.bitti) return;
+      clearInterval(this.ping);
+      if (!this.acildi) return this._ilkHata(e.code);
+      this._hata("Bağlantı koptu.");
     });
+  }
+
+  async _ilkHata(kapanis) {
+    if (this.kapandi) return;
+    this._lobi("Bağlantı kontrol ediliyor…");
+    const { durum, sonuc } = await baglantiYoklat(`/oda/${this.kod}`);
+    if (this.kapandi) return;
+    if ((sonuc === "engel" || sonuc === "internet") && this.ilkDeneme < 2) {
+      this.ilkDeneme += 1;
+      this._lobi("Bağlanılamadı, yeniden deneniyor…");
+      this.tekrar = setTimeout(() => this._baglan(), 800 * this.ilkDeneme);
+      return;
+    }
+    if (sonuc !== "yok") olay({ t: "baglanti", tur: "oda", acildi: false, kapanis, durum, deneme: this.ilkDeneme });
+    this._hata(BAGLANTI_MESAJ[sonuc]);
   }
 
   temizle() {
     this.kapandi = true;
     clearInterval(this.ping);
+    clearTimeout(this.tekrar);
     this.zaman?.durdur();
     $("c-secenekler").removeEventListener("click", this._tik);
     document.removeEventListener("keydown", this._tus);

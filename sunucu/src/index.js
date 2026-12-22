@@ -91,11 +91,34 @@ function guvenli(yanit) {
   return y;
 }
 
+const tamSayi = (v, en, enCok) => Math.max(en, Math.min(enCok, Math.trunc(Number(v)) || 0));
+
+function baglantiYaz(v, istek) {
+  const cf = istek.cf || {};
+  console.log(JSON.stringify({
+    olay: "baglanti",
+    tur: v.tur === "grup" ? "grup" : "oda",
+    acildi: v.acildi === true,
+    kapanis: tamSayi(v.kapanis, 0, 4999),
+    durum: tamSayi(v.durum, 0, 599),
+    deneme: tamSayi(v.deneme, 0, 9),
+    colo: String(cf.colo || "").slice(0, 4),
+    ulke: String(cf.country || "").slice(0, 2),
+    asn: tamSayi(cf.asn, 0, 4294967295),
+    ag: String(cf.asOrganization || "").slice(0, 60),
+  }));
+}
+
 const cokFazla = (origin, env) => json({ hata: "çok fazla istek" }, 429, { "Retry-After": "60", ...cors(origin, env) });
 
 export default {
   async fetch(istek, env) {
-    return guvenli(await isle(istek, env));
+    try {
+      return guvenli(await isle(istek, env));
+    } catch (e) {
+      console.error(JSON.stringify({ olay: "hata", yol: new URL(istek.url).pathname.slice(0, 12), mesaj: String(e?.message || e).slice(0, 200) }));
+      return guvenli(json({ hata: "sunucu hatası" }, 500, cors(istek.headers.get("Origin"), env)));
+    }
   },
 };
 
@@ -110,13 +133,14 @@ async function isle(istek, env) {
 
     if (yol.startsWith("/oda/") || yol.startsWith("/grup/")) {
       const grup = yol.startsWith("/grup/");
-      if (istek.headers.get("Upgrade") !== "websocket") return json({ hata: "websocket gerekli" }, 426);
       if (!izinliMi(origin, env)) return json({ hata: "izin yok" }, 403);
+      const ek = { ...cors(origin, env), "Cache-Control": "no-store" };
       const kod = yol.slice(grup ? 6 : 5).toUpperCase();
-      if (!(grup ? /^[A-Z0-9]{6}$/ : /^[A-Z0-9]{5}$/).test(kod)) return json({ hata: "geçersiz kod" }, 400);
+      if (!(grup ? /^[A-Z0-9]{6}$/ : /^[A-Z0-9]{5}$/).test(kod)) return json({ hata: "geçersiz kod" }, 400, ek);
       const ip = await ipAnahtari(istek, env);
       if (!(await sinirIcinde(env, "RL_ODA", ip))) return cokFazla(origin, env);
-      if (!(await sayacAl(env).kodVarMi(kod))) return json({ hata: "oda bulunamadı" }, 404);
+      if (!(await sayacAl(env).kodVarMi(kod))) return json({ hata: "oda bulunamadı" }, 404, ek);
+      if (istek.headers.get("Upgrade") !== "websocket") return json({ hata: "websocket gerekli" }, 426, ek);
       const ad = grup ? env.GRUP : env.ODA;
       const ic = new Request(istek);
       ic.headers.set("X-Ip-Ozet", ip);
@@ -144,6 +168,7 @@ async function isle(istek, env) {
       if (govde.length > OLAY_MAKS) return new Response(null, { status: 413, headers: cors(origin, env) });
       let veri = {};
       try { veri = JSON.parse(govde); } catch {}
+      if (veri?.t === "baglanti") baglantiYaz(veri, istek);
       await sayacAl(env).olay(veri);
       return new Response(null, { status: 204, headers: cors(origin, env) });
     }
@@ -211,6 +236,7 @@ export class Sayac extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS durum (ad TEXT PRIMARY KEY, deger INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS destek (no INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, tur TEXT NOT NULL, neden TEXT NOT NULL, soru TEXT NOT NULL, metin TEXT NOT NULL)`);
     this._sutunEkle("gun", "grup", "INTEGER DEFAULT 0");
+    this._sutunEkle("gun", "kopuk", "INTEGER DEFAULT 0");
     this._sutunEkle("kod", "kullan", "INTEGER DEFAULT 1");
     this.sonTemizlik = 0;
     this.sayim = Object.fromEntries(Object.keys(SINIR).map((ad) => [ad, new Map()]));
@@ -313,6 +339,8 @@ export class Sayac extends DurableObject {
       this._artir("tek");
       this._artir("soru", soru);
       this._artir("dogru", dogru);
+    } else if (tur === "baglanti") {
+      this._artir("kopuk");
     } else if (tur === "duello") {
       const soru = Math.max(0, Math.min(50, Math.trunc(Number(v.soru)) || 0));
       this._artir("duello");
@@ -658,7 +686,7 @@ body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f6f4ff;color:#1d1b3
 table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 8px #0001;font-size:.9rem}th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #eee}th:first-child,td:first-child{text-align:left}th{background:#1d1b3a;color:#fff;font-weight:600}.c{position:relative}.c i{position:absolute;left:0;top:4px;bottom:4px;background:#ff5c3a33;border-radius:4px}
 @media(prefers-color-scheme:dark){body{background:#14122a;color:#f4f1ff}.k,table,.d{background:#221f40}p,.k small{color:#bbb}th,td,.d li{border-color:#333}}
 </style></head><body><main><h1>KültüRo Panel</h1><p>Sayfa 60 saniyede bir yenilenir. IP veya kalıcı kimlik tutulmaz.</p>
-<div class="g">${kart("Şu an aktif", sayi(v.simdi), "son 3 dk")}${kart("Süren çevrim içi oyun", sayi(v.odalar))}${kart("Bugün ziyaret", sayi(g.ziyaret))}${kart("Bugün en çok aynı anda", sayi(g.zirve))}${kart("Bugün oyun", sayi((g.tek || 0) + (g.duello || 0) + (g.cevrimici || 0) + (g.grup || 0)))}${kart("Bugün çözülen soru", sayi(g.soru))}</div>
+<div class="g">${kart("Şu an aktif", sayi(v.simdi), "son 3 dk")}${kart("Süren çevrim içi oyun", sayi(v.odalar))}${kart("Bugün ziyaret", sayi(g.ziyaret))}${kart("Bugün en çok aynı anda", sayi(g.zirve))}${kart("Bugün oyun", sayi((g.tek || 0) + (g.duello || 0) + (g.cevrimici || 0) + (g.grup || 0)))}${kart("Bugün çözülen soru", sayi(g.soru))}${kart("Bugün bağlantı sorunu", sayi(g.kopuk), "oyuna bağlanamayan")}</div>
 ${destekHtml(v)}
 <h2>Toplam</h2><div class="g">${kart("Ziyaret", sayi(t.ziyaret))}${kart("Tek kişilik oyun", sayi(t.tek))}${kart("Aynı ekran düello", sayi(t.duello))}${kart("Çevrim içi düello", sayi(t.cevrimici))}${kart("Grup oyunu", sayi(t.grup))}${kart("Çözülen soru", sayi(t.soru), `%${oran} doğru (tek kişilik)`)}${kart("Rekor eş zamanlı", sayi(t.zirve))}</div>
 <h2>Son 30 gün</h2><div class="t"><table><thead><tr><th>Tarih</th><th>Ziyaret</th><th>Zirve</th><th>Tek</th><th>Düello</th><th>Çevrim içi</th><th>Grup</th><th>Soru</th></tr></thead><tbody>${satirlar || '<tr><td colspan="8">Henüz veri yok.</td></tr>'}</tbody></table></div>

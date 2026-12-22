@@ -30,3 +30,14 @@ Sunucu adresi `api.kulturo.app` olursa CSP'deki `connect-src` adreslerini de de�
 - Odalar WebSocket Hibernation ve alarm ile çalışır; oyuncular düşünürken Durable Object çalışma süresi harcamaz. Sayaç, oda kodları ve giriş kilitleri SQLite tablolarında kalıcıdır.
 - Doğru cevaplar sunucudaki `src/sorular.js` tablosundan okunur. Soru eklendikten sonra `node tools/sunucu-sorulari.js` çalıştırıp Worker'ı yeniden yükle (`npx wrangler deploy`).
 - Yerel geliştirme: `sunucu/.dev.vars` içinde `YEREL=1` varsa `localhost` kökenine izin verilir. Üretimde bu değişken tanımlanmaz.
+
+## Kayıtlar
+
+Workers Logs açık ama `invocation_logs = false`: Cloudflare istek ayrıntılarını (adres, konum, başlıklar) saklamaz, yalnızca kodun kendi yazdığı satırlar kalır.
+
+- `olay: "baglanti"`: istemci oyun bağlantısını açamadığında gönderir. Kapanış kodu, `/oda/KOD` ya da `/grup/KOD` yoklamasının HTTP durumu, deneme sayısı, Cloudflare veri merkezi, ülke, ASN ve sağlayıcı adı yazılır. IP ve tarayıcı bilgisi yazılmaz. Panelde "Bugün bağlantı sorunu" olarak sayılır.
+- `olay: "hata"`: Worker içinde yakalanmayan hata (yolun ilk 12 karakteri ve hata metni).
+
+Yoklama: `/oda/KOD` ve `/grup/KOD` WebSocket olmadan çağrılınca kod yoksa 404, varsa 426 döner. Böylece istemci "oda yok" ile "ağ WebSocket'i engelliyor" durumunu ayırt eder.
+
+Kayıtları görmek için: `npx wrangler tail kulturo --cwd sunucu` ya da Cloudflare panelinde Workers > kulturo > Logs.

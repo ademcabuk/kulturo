@@ -53,3 +53,12 @@ simple = { limit = 30, period = 60 }
 name = "RL_DESTEK"
 namespace_id = "1005"
 simple = { limit = 5, period = 60 }
+
+# Yalnızca kodun kendi yazdığı satırlar saklanır (bağlantı sorunu ve sunucu hatası).
+# İstek ayrıntıları (adres, konum, başlıklar) kayda geçmez.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false

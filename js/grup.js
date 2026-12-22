@@ -1,6 +1,6 @@
 import { kategoriYukle, Zamanlayici, zamanlayiciKaydet, KATEGORI_ADLARI, ZORLUK_ADLARI } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
-import { SUNUCU_WS } from "./sunucu.js";
+import { SUNUCU_WS, BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
 
 const HARFLER = ["A", "B", "C", "D"];
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
@@ -40,6 +40,7 @@ export class Grup {
     this.anahtar = rol === "katil" ? grupYeriOku(kod) : "";
     this.sen = 0;
     this.deneme = 0;
+    this.ilkDeneme = 0;
     this.sorular = [];
     this.indeks = -1;
     this.sira = null;
@@ -75,10 +76,12 @@ export class Grup {
   _baglan() {
     if (this.kapandi) return;
     let ws;
-    try { ws = new WebSocket(`${SUNUCU_WS}/grup/${this.kod}`); } catch { return this._hata("Sunucuya bağlanılamadı."); }
+    this.acildi = false;
+    try { ws = new WebSocket(`${SUNUCU_WS}/grup/${this.kod}`); } catch { return this._ilkHata(0); }
     this.ws = ws;
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;
+      this.acildi = true;
       if (this.anahtar) this._gonder({ t: "don", anahtar: this.anahtar });
       else if (this.rol === "grup") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar });
       else this._gonder({ t: "katil", ad: this.ad });
@@ -92,15 +95,31 @@ export class Grup {
       this._mesaj(m);
     });
     ws.addEventListener("close", (e) => {
-      if (this.ws === ws) this._koptu(e.code === 1008);
+      if (this.ws === ws) this._koptu(e.code);
     });
   }
 
-  _koptu(mesgul = false) {
+  async _ilkHata(kapanis) {
+    if (this.kapandi) return;
+    if (kapanis === 1008) return this._hata("Oda şu an çok yoğun. Birkaç saniye sonra tekrar dene.");
+    const acildi = this.acildi;
+    this._durum("Bağlantı kontrol ediliyor…");
+    const { durum, sonuc } = await baglantiYoklat(`/grup/${this.kod}`);
+    if (this.kapandi) return;
+    if (!acildi && (sonuc === "engel" || sonuc === "internet") && this.ilkDeneme < 2) {
+      this.ilkDeneme += 1;
+      this._durum("Bağlanılamadı, yeniden deneniyor…", "olumsuz");
+      this.tekrar = setTimeout(() => this._baglan(), 800 * this.ilkDeneme);
+      return;
+    }
+    if (sonuc !== "yok") olay({ t: "baglanti", tur: "grup", acildi, kapanis, durum, deneme: this.ilkDeneme });
+    this._hata(BAGLANTI_MESAJ[sonuc]);
+  }
+
+  _koptu(kapanis) {
     if (this.kapandi) return;
     clearInterval(this.ping);
-    if (!this.sen && mesgul) return this._hata("Oda şu an çok yoğun. Birkaç saniye sonra tekrar dene.");
-    if (!this.sen) return this._hata(this.anahtar || this.rol === "katil" ? "Odaya bağlanılamadı. Kodu ve internetini kontrol et." : "Sunucuya bağlanılamadı. Tekrar dene.");
+    if (!this.sen) return this._ilkHata(kapanis);
     if (this.deneme >= DENEME) return this._hata("Bağlantı koptu ve odaya dönülemedi.");
     this.deneme += 1;
     this._durum("Bağlantı koptu, yeniden bağlanılıyor…", "olumsuz");

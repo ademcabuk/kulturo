@@ -1,4 +1,4 @@
-const SURUM = "kulturo-v15";
+const SURUM = "kulturo-v16";
 const KABUK = `${SURUM}-kabuk`;
 const VERI = `${SURUM}-veri`;
 
@@ -19,6 +19,7 @@ const KABUK_DOSYALARI = [
   "js/grup.js",
   "js/destek.js",
   "js/sunucu.js",
+  "js/soket.js",
   "fonts/Outfit-700.woff2",
   "fonts/Nunito-400.woff2",
   "fonts/Nunito-600.woff2",

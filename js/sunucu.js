@@ -27,7 +27,7 @@ export function olay(veri) {
 
 export const BAGLANTI_MESAJ = {
   yok: "Bu kodla açık bir oda yok. Kodu kontrol et ya da kurucudan yeni kod iste.",
-  engel: "Sunucuya ulaşıldı ama oyun bağlantısı açılamadı. Bunu genelde VPN, reklam engelleyici, antivirüs ya da ağ filtresi yapar. Onları kapatıp ya da mobil veriyle tekrar dene.",
+  engel: "Sunucuya ulaşıldı ama oyun bağlantısı açılamadı. Sayfayı yenileyip tekrar dene; yine olmazsa başka bir tarayıcıyla ya da başka bir ağdan dene.",
   yogun: "Çok fazla deneme yapıldı. Bir dakika bekleyip tekrar dene.",
   internet: "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
 };

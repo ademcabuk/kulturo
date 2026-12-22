@@ -1,6 +1,7 @@
 import { kategoriYukle, Zamanlayici, zamanlayiciKaydet } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
-import { SUNUCU, SUNUCU_WS, BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
+import { SUNUCU, BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
+import { OyunSoketi } from "./soket.js";
 
 const HARFLER = ["A", "B", "C", "D"];
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
@@ -59,9 +60,8 @@ export class Cevrimici {
 
   _baglan() {
     if (this.kapandi) return;
-    let ws;
     this.acildi = false;
-    try { ws = new WebSocket(`${SUNUCU_WS}/oda/${this.kod}`); } catch { return this._ilkHata(0); }
+    const ws = new OyunSoketi(`/oda/${this.kod}`);
     this.ws = ws;
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;

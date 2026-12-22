@@ -21,6 +21,10 @@ class_name = "Oda"
 name = "GRUP"
 class_name = "Grup"
 
+[[durable_objects.bindings]]
+name = "KOPRU"
+class_name = "Kopru"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Sayac", "Oda"]
@@ -28,6 +32,10 @@ new_sqlite_classes = ["Sayac", "Oda"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Grup"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Kopru"]
 
 [[ratelimits]]
 name = "RL_KOD"

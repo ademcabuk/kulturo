@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import SORULAR from "./sorular.js";
 import { adTemizle, adUygunMu } from "./ad.js";
 import { KATEGORILER, ZORLUK_KISA, BOSTA_MS, sayacAl, ekOku, gonder, mesajCoz, karistir } from "./ortak.js";
+import { soruSec, gorulenAl } from "./secim.js";
 
 const MAKS_OYUNCU = 20;
 const MAKS_SOKET = 60;
@@ -15,31 +16,6 @@ const MAKS_GORULEN = 200;
 const ARA_MS = 6000;
 const GECIKME_MS = 600;
 const TABAN = { kolay: 100, orta: 200, zor: 300 };
-const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
-
-function soruSec(kategoriler, zorluk, sayi, gorulen = []) {
-  const eski = new Set(gorulen);
-  const yeniOnce = (liste) => {
-    const k = karistir(liste);
-    return [...k.filter((id) => !eski.has(id)), ...k.filter((id) => eski.has(id))];
-  };
-  const havuz = { kolay: [], orta: [], zor: [] };
-  for (const [id, [, z]] of Object.entries(SORULAR)) {
-    if (kategoriler.includes(ONEK[id.slice(0, 2)])) havuz[ZORLUK_KISA[z]].push(id);
-  }
-  const al = (z, n) => {
-    const gruplar = kategoriler.map((k) => yeniOnce(havuz[z].filter((id) => ONEK[id.slice(0, 2)] === k)));
-    const sonuc = [];
-    for (let i = 0; sonuc.length < n && gruplar.some((g) => g.length > i); i++) {
-      for (const g of karistir(gruplar)) if (g[i] && sonuc.length < n) sonuc.push(g[i]);
-    }
-    return sonuc;
-  };
-  if (zorluk !== "karisik") return karistir(al(zorluk, sayi));
-  const kolay = Math.round(sayi * 0.4);
-  const zor = Math.max(1, Math.round(sayi * 0.2));
-  return [...karistir(al("kolay", kolay)), ...karistir(al("orta", sayi - kolay - zor)), ...karistir(al("zor", zor))];
-}
 
 export class Grup extends DurableObject {
   constructor(ctx, env) {
@@ -128,7 +104,7 @@ export class Grup extends DurableObject {
   async webSocketMessage(ws, ham) {
     await this._yukle();
     if (ws.readyState !== 1) return;
-    const m = mesajCoz(ws, ham, 1000);
+    const m = mesajCoz(ws, ham, 2000);
     if (!m) return;
     const p = this._oyuncu(ws);
     if (!p) {
@@ -245,14 +221,14 @@ export class Grup extends DurableObject {
     this._yayinla(() => ({ t: "kurucu", no: yeni.no }));
   }
 
-  _oyuncuEkle(ws, ad) {
+  _oyuncuEkle(ws, ad, gor) {
     const S = this.S;
     const kucuk = (x) => x.toLocaleLowerCase("tr");
     let son = ad;
     for (let i = 2; S.oyuncular.some((p) => kucuk(p.ad) === kucuk(son)); i++) son = `${[...ad].slice(0, 13).join("").trim()} ${i}`;
     S.sonNo = (S.sonNo || 0) + 1;
     const anahtar = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
-    S.oyuncular.push({ no: S.sonNo, ad: son, anahtar, ip: ekOku(ws).ip || "", puan: 0, dogru: 0, kopuk: 0, secim: null, kazanc: 0 });
+    S.oyuncular.push({ no: S.sonNo, ad: son, anahtar, gor: gorulenAl(gor), ip: ekOku(ws).ip || "", puan: 0, dogru: 0, kopuk: 0, secim: null, kazanc: 0 });
     ws.serializeAttachment({ ...ekOku(ws), o: S.sonNo });
     gonder(ws, { t: "hosgeldin", sen: S.sonNo, anahtar });
     return S.sonNo;
@@ -284,7 +260,7 @@ export class Grup extends DurableObject {
     S.durum = "bekliyor";
     S.zaman = Date.now() + BEKLEME_MS;
     S.tur = "bekleme";
-    S.kurucu = this._oyuncuEkle(ws, ad);
+    S.kurucu = this._oyuncuEkle(ws, ad, m.gor);
     await this._kaydet();
     this._odaYayinla();
     await sayacAl(this.env).kodKullan(S.kod).catch(() => {});
@@ -300,7 +276,7 @@ export class Grup extends DurableObject {
     if (S.oyuncular.length >= MAKS_OYUNCU) return this._reddet(ws, `Oda dolu (en fazla ${MAKS_OYUNCU} kişi).`);
     const ad = this._adAl(ws, m);
     if (!ad) return;
-    this._oyuncuEkle(ws, ad);
+    this._oyuncuEkle(ws, ad, m.gor);
     await this._kaydet();
     this._odaYayinla();
   }
@@ -382,7 +358,7 @@ export class Grup extends DurableObject {
     const bagli = this._bagli();
     if (bagli.length < 2) return gonder(ws, { t: "uyari", m: "Başlamak için en az 2 kişi gerekli." });
     S.oyuncular = bagli;
-    S.sorular = soruSec(S.ayar.kategoriler, S.ayar.zorluk, S.ayar.sayi, S.gorulen);
+    S.sorular = soruSec(S.ayar.kategoriler, S.ayar.zorluk, S.ayar.sayi, { paketler: bagli.map((p) => p.gor), odada: S.gorulen });
     S.durum = "oyun";
     S.sayildi = true;
     S.indeks = -1;

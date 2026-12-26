@@ -1,5 +1,6 @@
 import { kategoriYukle, Zamanlayici, zamanlayiciKaydet } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
+import { gecmiseEkle, gecmisPaketi } from "./storage.js";
 import { SUNUCU, BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
 import { OyunSoketi } from "./soket.js";
 import { adimCiz, sureYaz } from "./ikon.js";
@@ -71,8 +72,8 @@ export class Cevrimici {
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;
       this.acildi = true;
-      if (this.rol === "kur") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar, sorular: this.hostSorular.map((s) => s.id) });
-      else this._gonder({ t: "katil", ad: this.ad });
+      if (this.rol === "kur") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar, sorular: this.hostSorular.map((s) => s.id), gor: gecmisPaketi() });
+      else this._gonder({ t: "katil", ad: this.ad, gor: gecmisPaketi() });
       this.ping = setInterval(() => this._gonder({ t: "ping" }), 25_000);
     });
     ws.addEventListener("message", (e) => {
@@ -159,7 +160,6 @@ export class Cevrimici {
     puanYaz($("c-puan-rakip"), 0, true);
     this.sureSn = m.ayar?.sure || 20;
     this._lobi(`${this.adlar[1]} geldi! Sorular hazırlanıyor…`);
-    if (this.rol === "kur") { this.sorular = this.hostSorular; return; }
     try {
       this.sorular = await hamSorular(m.sorular);
       if (this.bekleyen) this._soru(this.bekleyen);
@@ -172,6 +172,7 @@ export class Cevrimici {
     const s = this.sorular[m.i];
     if (!s) { this.bekleyen = m; return; }
     this.bekleyen = null;
+    gecmiseEkle([s]);
     if (m.i > 0 && !$("c-oyun").hidden) soruGecisi([$("c-soru"), $("c-secenekler")]);
     this.indeks = m.i;
     this.sira = m.sira;

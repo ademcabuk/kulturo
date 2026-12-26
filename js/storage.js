@@ -122,7 +122,7 @@ export function tercihDogrula(g) {
 export const tercihOku = () => oku("tercih", null, tercihDogrula) || tercihDogrula(null);
 export const tercihYaz = (t) => yaz("tercih", tercihDogrula(t));
 
-const GECMIS_LIMIT = 140;
+const GECMIS_LIMIT = 500;
 const ID_DESENI = /^[a-z]{2}-\d{4}$/;
 
 export function gecmisDogrula(g) {
@@ -146,6 +146,21 @@ export function gecmiseEkle(sorular) {
     if (liste.length > GECMIS_LIMIT) liste.splice(0, liste.length - GECMIS_LIMIT);
   }
   yaz("gecmis", g);
+}
+
+const PAKET_ONEK = ["tr", "dn", "hd", "ib", "dg"];
+const PAKET_KAT = 128;
+
+export function gecmisPaketi() {
+  const b = new Uint8Array(PAKET_ONEK.length * PAKET_KAT);
+  for (const liste of Object.values(gecmisOku())) {
+    liste.forEach((id, i) => {
+      const k = PAKET_ONEK.indexOf(id.slice(0, 2)), n = Number(id.slice(3));
+      if (k < 0 || n >= PAKET_KAT * 4) return;
+      b[k * PAKET_KAT + (n >> 2)] |= (1 + Math.floor((i * 3) / liste.length)) << ((n & 3) * 2);
+    });
+  }
+  return btoa(String.fromCharCode(...b));
 }
 
 const MAKS_REKOR = 200;

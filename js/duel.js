@@ -1,5 +1,6 @@
 import { Zamanlayici, zamanlayiciKaydet, TABAN_PUAN } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
+import { gecmiseEkle } from "./storage.js";
 import { sureYaz } from "./ikon.js";
 import { puanYaz, soruGecisi } from "./hareket.js";
 
@@ -82,6 +83,7 @@ export class Duello {
 
   _soruGoster() {
     const s = this.sorular[this.indeks];
+    gecmiseEkle([s]);
     if (this.indeks > 0) for (const e of this.el) soruGecisi([e.soru, e.sec]);
     this.secim = [null, null];
     this.sira = [];

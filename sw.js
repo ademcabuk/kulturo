@@ -1,4 +1,4 @@
-const SURUM = "kulturo-v18";
+const SURUM = "kulturo-v19";
 const KABUK = `${SURUM}-kabuk`;
 const VERI = `${SURUM}-veri`;
 

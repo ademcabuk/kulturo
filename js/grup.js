@@ -1,5 +1,6 @@
 import { kategoriYukle, Zamanlayici, zamanlayiciKaydet, KATEGORI_ADLARI, ZORLUK_ADLARI } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
+import { gecmiseEkle, gecmisPaketi } from "./storage.js";
 import { BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
 import { OyunSoketi } from "./soket.js";
 import { ikon, adimCiz, sureYaz } from "./ikon.js";
@@ -87,8 +88,8 @@ export class Grup {
       if (this.ws !== ws) return;
       this.acildi = true;
       if (this.anahtar) this._gonder({ t: "don", anahtar: this.anahtar });
-      else if (this.rol === "grup") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar });
-      else this._gonder({ t: "katil", ad: this.ad });
+      else if (this.rol === "grup") this._gonder({ t: "kur", ad: this.ad, ayar: this.ayar, gor: gecmisPaketi() });
+      else this._gonder({ t: "katil", ad: this.ad, gor: gecmisPaketi() });
       clearInterval(this.ping);
       this.ping = setInterval(() => this._gonder({ t: "ping" }), 25_000);
     });
@@ -274,6 +275,7 @@ export class Grup {
     if (!s) return this._hata("Sorular yüklenemedi. Sayfayı yenileyip tekrar dene.");
     if (this.oyunda && m.i !== this.indeks) soruGecisi([$("g-soru"), $("g-secenekler")]);
     this.soru = s;
+    gecmiseEkle([s]);
     if (!this.sorular.includes(s)) this.sorular.push(s);
     this.indeks = m.i;
     this.sira = m.sira;

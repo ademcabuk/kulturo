@@ -93,7 +93,8 @@ export async function sorulariSec({ kategoriler, zorluk, sayi, yedekSayi = 4 }) 
     const uygun = zorluk === "karisik" ? liste : liste.filter((s) => s.zorluk === zorluk);
     const yeni = karistir(uygun.filter((s) => !gorulenSira.has(s.id)));
     const eski = uygun.filter((s) => gorulenSira.has(s.id)).sort((a, b) => gorulenSira.get(a.id) - gorulenSira.get(b.id));
-    return [...yeni, ...eski];
+    const yarim = Math.ceil(eski.length / 2);
+    return [...yeni, ...karistir(eski.slice(0, yarim)), ...karistir(eski.slice(yarim))];
   });
 
   let asil = [];
@@ -263,8 +264,6 @@ export class TekOyun {
     this.jokerler.sure = false;
     return true;
   }
-
-  sorulanlar() { return this.kayit.map((k) => k.soru); }
 }
 
 export function rekorAnahtari(kategoriler, zorluk, sayi) {

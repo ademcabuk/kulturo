@@ -230,6 +230,7 @@ function soruGoster(gecisli = false) {
   if (gecisli) soruGecisi([$("soru-metin"), $("secenekler")], $("jokerler").hidden ? [$("jokerler")] : []);
   const s = oyun.mevcut;
   const n = oyun.sorular.length;
+  gecmiseEkle([s]);
   $("soru-sira").textContent = `${oyun.indeks + 1} / ${n}`;
   adimCiz($("ilerleme"), oyun.indeks, n);
   const rozet = $("soru-rozet");
@@ -380,7 +381,6 @@ function tekBitir() {
   adimCiz($("ilerleme"), oyun.sorular.length, oyun.sorular.length);
   const t = sonAyar;
   const toplam = oyun.sorular.length;
-  gecmiseEkle(oyun.sorulanlar());
   const { rekor, onceki } = tekOyunKaydet(rekorAnahtari(t.kategoriler, t.zorluk, t.sayi), oyun.puan, oyun.dogruSayisi, toplam);
   Ses.bitis();
 
@@ -505,7 +505,6 @@ function duelloBaslat(t, sorular) {
 
 function duelloBitir(r) {
   duello = null;
-  gecmiseEkle(r.sorular);
   duelloKaydet();
   const [p1, p2] = r.puan;
   const kazanan = p1 === p2 ? -1 : p1 > p2 ? 0 : 1;
@@ -567,7 +566,6 @@ async function cevrimiciBaslat(t, sorular) {
 
 function cevrimiciBitir(r) {
   cevrimici = null;
-  if (r.sorular?.length) gecmiseEkle(r.sorular.filter(Boolean));
   const [p1, p2] = r.puan;
   const kazanan = r.ayrildi ? 0 : p1 === p2 ? -1 : p1 > p2 ? 0 : 1;
   $("sonuc-ust").textContent = `Çevrim içi düello · ${r.toplam} soru`;
@@ -652,7 +650,6 @@ function grupTekrar(kurucu) {
 }
 
 function grupBitir(r) {
-  if (r.sorular.length) gecmiseEkle(r.sorular);
   Ses.bitis();
   const ben = r.siralama.find((p) => p.no === r.sen);
   $("sonuc-ust").textContent = `Grup oyunu · ${r.siralama.length} kişi · ${r.toplam} soru`;

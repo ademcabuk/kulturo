@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import SORULAR from "./sorular.js";
 import { adTemizle, adUygunMu } from "./ad.js";
 import { KATEGORILER, ZORLUK_KISA, BOSTA_MS, sayacAl, mesajCoz } from "./ortak.js";
+import { soruSec, gorulenAl } from "./secim.js";
 
 import { KOPRU_MS } from "./kopru.js";
 
@@ -622,6 +623,7 @@ export class Oda extends DurableObject {
       zorluk: ["kolay", "orta", "zor", "karisik"].includes(m.ayar?.zorluk) ? m.ayar.zorluk : "karisik",
       sure: Math.max(10, Math.min(30, Math.trunc(Number(m.ayar?.sure)) || 20)),
     };
+    S.gor = gorulenAl(m.gor);
     S.oyuncular = [{ ad: this._ad(m.ad, "Oyuncu 1"), puan: 0, dogru: 0 }];
     S.durum = "bekliyor";
     S.zaman = Date.now() + BEKLEME_MS;
@@ -639,6 +641,11 @@ export class Oda extends DurableObject {
     if (S.durum !== "bekliyor") return this._reddet(ws, "Bu odada oyun zaten başladı.");
     ws.serializeAttachment({ ...this._ek(ws), o: 1 });
     S.oyuncular.push({ ad: this._ad(m.ad, "Oyuncu 2"), puan: 0, dogru: 0 });
+    if (S.gor && S.ayar.kategoriler.length) {
+      const yeni = soruSec(S.ayar.kategoriler, S.ayar.zorluk, S.sorular.length, { paketler: [S.gor, gorulenAl(m.gor)] });
+      if (yeni.length === S.sorular.length) S.sorular = yeni.map((id) => ({ id, dogru: SORULAR[id][0], zorluk: ZORLUK_KISA[SORULAR[id][1]] }));
+    }
+    S.gor = "";
     S.durum = "oyun";
     S.sayildi = true;
     sayacAl(this.env).odaDurum(1).catch(() => {});

@@ -8,6 +8,9 @@ import { Cevrimici, odaKoduAl } from "./cevrimici.js";
 import { Grup, siralamaListesi, grupYeriOku } from "./grup.js";
 import { destekBaslat, destekAc } from "./destek.js";
 import { sayaciBaslat, olay } from "./sunucu.js";
+import { ikon, adimCiz, sureYaz } from "./ikon.js";
+import { puanYaz, soruGecisi, dokunusBaslat, kazananiKutla } from "./hareket.js";
+import { kartCiz, enIyiKategori } from "./kart.js";
 import {
   KATEGORILER, tercihOku, tercihYaz, gecmiseEkle, tekOyunKaydet, duelloKaydet, skorOku,
 } from "./storage.js";
@@ -37,9 +40,24 @@ function ekranGoster(ad) {
     el.classList.toggle("aktif", aktif);
   }
   document.body.classList.toggle("oyunda", ad !== "giris");
+  document.body.classList.toggle("oynuyor", ad !== "giris" && ad !== "sonuc");
   document.body.classList.toggle("duelloda", ad === "duello");
-  if (ad !== "sonuc") $("sonuc-siralama").hidden = true;
+  if (ad !== "sonuc") sonucDuzeni(false);
+  if ($("kart").open) $("kart").close();
   window.scrollTo(0, 0);
+  if (ad === "sonuc") $("sonuc-baslik").focus({ preventScroll: true });
+}
+
+function sonucDuzeni(grupMu) {
+  $("ekran-sonuc").classList.toggle("grup-sonuc", grupMu);
+  $("sonuc-ben").hidden = !grupMu;
+  $("sonuc-detay").hidden = grupMu;
+  $("sonuc-siralama").hidden = !grupMu;
+  $("sonuc-bekle").hidden = true;
+  $("sonuc-bas").className = "sonuc-bas";
+  $("tekrar").hidden = false;
+  $("tekrar").disabled = false;
+  $("tekrar").textContent = "Tekrar Oyna";
 }
 
 const form = $("kurulum");
@@ -202,22 +220,24 @@ async function oyunuBaslat(t) {
 
 function tekBaslat(t, sorular, yedek) {
   oyun = new TekOyun({ sorular, yedek, sure: ayarlar_().sure });
-  $("puan").textContent = "0";
+  puanYaz($("puan"), 0, true);
   $("sure-kutu").classList.toggle("kapali", oyun.sure === 0);
   ekranGoster("oyun");
   soruGoster();
 }
 
-function soruGoster() {
+function soruGoster(gecisli = false) {
+  if (gecisli) soruGecisi([$("soru-metin"), $("secenekler")], $("jokerler").hidden ? [$("jokerler")] : []);
   const s = oyun.mevcut;
   const n = oyun.sorular.length;
   $("soru-sira").textContent = `${oyun.indeks + 1} / ${n}`;
-  $("ilerleme").style.width = `${(oyun.indeks / n) * 100}%`;
+  adimCiz($("ilerleme"), oyun.indeks, n);
   const rozet = $("soru-rozet");
   rozet.textContent = `${KATEGORI_ADLARI[s.kategori]} · ${ZORLUK_ADLARI[s.zorluk]}`;
   rozet.style.setProperty("--k", `var(--kat-${s.kategori})`);
   $("soru-metin").textContent = s.soru;
   $("geri-bildirim").hidden = true;
+  $("jokerler").hidden = false;
 
   const kutu = $("secenekler");
   kutu.replaceChildren(...s.secenekler.map((metin, i) => {
@@ -247,11 +267,9 @@ function soruGoster() {
 
 let sonTik = 0;
 function sureCiz(kalan, oran) {
-  const dolu = $("sure");
-  dolu.style.transform = `scaleX(${oran})`;
-  dolu.classList.toggle("az", kalan <= 5 && oyun.sure > 0);
+  if (!oyun.sure) return;
   const sn = Math.ceil(kalan);
-  $("sure-yazi").textContent = String(sn);
+  sureYaz($("sure"), [$("sure-yazi")], kalan, oran);
   if (kalan > 0 && sn <= 5 && sn !== sonTik) { sonTik = sn; Ses.tik(); }
   if (sn > 5) sonTik = 0;
 }
@@ -281,12 +299,9 @@ function cevapIsle(secim) {
   gb.classList.toggle("olumlu", r.dogruMu);
   gb.classList.toggle("olumsuz", !r.dogruMu);
   if (r.dogruMu) {
-    $("gb-baslik").textContent = r.seri >= 3 ? `Doğru! +${r.kazanc} puan · ${r.seri} seri 🔥` : `Doğru! +${r.kazanc} puan`;
-    const p = $("puan");
-    p.textContent = String(oyun.puan);
-    p.parentElement.classList.remove("artti");
-    void p.parentElement.offsetWidth;
-    p.parentElement.classList.add("artti");
+    $("gb-baslik").textContent = r.seri >= 3 ? `Doğru! +${r.kazanc} puan · ${r.seri} seri ` : `Doğru! +${r.kazanc} puan`;
+    if (r.seri >= 3) $("gb-baslik").append(ikon("alev"));
+    puanYaz($("puan"), oyun.puan);
     Ses.dogru();
     titret(30);
   } else {
@@ -300,6 +315,7 @@ function cevapIsle(secim) {
   $("gb-aciklama").textContent = acik;
   $("gb-aciklama").hidden = !acik;
   $("sonraki").textContent = oyun.indeks + 1 >= oyun.sorular.length ? "Sonuçları Gör" : "Sonraki Soru";
+  $("jokerler").hidden = true;
   gb.hidden = false;
   $("sonraki").focus({ preventScroll: true });
   gb.scrollIntoView({ block: "nearest", behavior: ayarlar_().azHareket ? "auto" : "smooth" });
@@ -309,7 +325,7 @@ $("sonraki").addEventListener("click", () => {
   if (!oyun) return;
   oyun.sonraki();
   if (oyun.bitti) tekBitir();
-  else soruGoster();
+  else soruGoster(true);
 });
 
 $("soru-bildir").addEventListener("click", () => { if (oyun?.mevcut) destekAc(oyun.mevcut); });
@@ -332,7 +348,7 @@ $("joker-yari").addEventListener("click", () => {
 $("joker-pas").addEventListener("click", () => {
   if (!oyun?.pas()) return;
   Ses.joker();
-  soruGoster();
+  soruGoster(true);
 });
 $("joker-sure").addEventListener("click", () => {
   if (!oyun?.ekSure()) return;
@@ -361,7 +377,7 @@ $("oyun-cik").addEventListener("click", () => {
 
 function tekBitir() {
   zaman?.durdur();
-  $("ilerleme").style.width = "100%";
+  adimCiz($("ilerleme"), oyun.sorular.length, oyun.sorular.length);
   const t = sonAyar;
   const toplam = oyun.sorular.length;
   gecmiseEkle(oyun.sorulanlar());
@@ -370,12 +386,13 @@ function tekBitir() {
 
   const oran = oyun.dogruSayisi / toplam;
   $("sonuc-ust").textContent = `${katMetni(t.kategoriler)} · ${ZORLUK_ADLARI[t.zorluk]} · ${toplam} soru`;
-  $("sonuc-baslik").textContent = oran === 1 ? "Kusursuz! 🏆" : oran >= 0.8 ? "Harika iş!" : oran >= 0.5 ? "Güzel oyun!" : "Bir tur daha?";
+  sonucBaslik(oran === 1 ? "Kusursuz!" : oran >= 0.8 ? "Harika iş!" : oran >= 0.5 ? "Güzel oyun!" : "Bir tur daha?", oran === 1 && "kupa");
   $("sonuc-skor").replaceChildren(
     skorKutu(String(oyun.puan), "puan", rekor ? "lider" : ""),
     skorKutu(`${oyun.dogruSayisi}/${toplam}`, "doğru"),
     skorKutu(String(oyun.enUzunSeri), "en uzun seri"),
   );
+  const kat = sonucKategori(oyun.kayit);
   $("sonuc-detay").textContent = rekor
     ? (onceki == null ? "Bu ayarlarla ilk rekorun kaydedildi." : `Yeni rekor! Önceki en iyi puanın ${onceki} idi.`)
     : `Bu ayarlardaki rekorun: ${skorOku().rekorlar[rekorAnahtari(t.kategoriler, t.zorluk, t.sayi)]?.puan ?? "-"}`;
@@ -402,20 +419,70 @@ function tekBitir() {
 
   paylasimMetni = `KültüRo'da ${katMetni(t.kategoriler)} kategorisinde ${toplam} sorudan ${oyun.dogruSayisi} tanesini bildim ve ${oyun.puan} puan topladım! Sen kaç yaparsın?`;
   paylasimUrl = paylasimAdresi(t);
+  kartVerisi = {
+    tur: "tek", ust: $("sonuc-ust").textContent, buyuk: String(oyun.puan), birim: "puan", harita: oyun.kayit.map((k) => k.dogruMu),
+    orta: `${toplam} soruda ${oyun.dogruSayisi} doğru`, kat, zemin: t.kategoriler.length === 1 ? t.kategoriler[0] : "", cagri: "Sen kaç yaparsın?",
+    simge: KAT_SIMGE[kat?.id || (t.kategoriler.length === 1 && t.kategoriler[0])] || "zar",
+  };
   $("paylas-bilgi").textContent = "";
   ekranGoster("sonuc");
-  $("sonuc-baslik").focus?.();
+  const puanEl = $("sonuc-skor").querySelector("b");
+  puanEl.textContent = "0";
+  puanYaz(puanEl, oyun.puan);
   istatistikYaz();
   olay({ t: "tek", soru: toplam, dogru: oyun.dogruSayisi });
 }
 
-function skorKutu(deger, etiket, ek = "") {
+const KAT_SIMGE = { turkiye: "ay-yildiz", dunya: "dunya", "hayvanlar-doga": "pati", "insan-bilim": "deney", "deniz-gokyuzu": "dalga" };
+
+function sonucKategori(kayit) {
+  const k = kayit?.length ? enIyiKategori(kayit) : null;
+  const el = $("sonuc-kat");
+  el.hidden = !k;
+  if (!k) return null;
+  k.ad = KATEGORI_ADLARI[k.id];
+  const kare = document.createElement("i");
+  kare.setAttribute("aria-hidden", "true");
+  kare.append(ikon(KAT_SIMGE[k.id]));
+  const yazi = document.createElement("span");
+  const ad = document.createElement("b");
+  ad.textContent = k.ad;
+  yazi.append(k.tekMi ? "Kategori" : "En iyi kategorin", ad);
+  const oran = document.createElement("span");
+  oran.className = "sonuc-kat-oran";
+  oran.textContent = `${k.dogru}/${k.toplam} doğru`;
+  el.className = `sonuc-kat kat-${k.id}`;
+  el.replaceChildren(kare, yazi, oran);
+  return k;
+}
+
+function duelloKutusu(ad, puan, dogru, kat, ek) {
+  const d = skorKutu(String(puan), ad, ek);
+  const alt = document.createElement("span");
+  alt.className = "skor-alt";
+  alt.textContent = `${dogru} doğru`;
+  d.append(alt);
+  if (kat && !kat.tekMi) {
+    const k = document.createElement("span");
+    k.className = "skor-alt";
+    k.textContent = `En iyi: ${KATEGORI_ADLARI[kat.id]}`;
+    d.append(k);
+  }
+  return d;
+}
+
+function sonucBaslik(metin, ad) {
+  $("sonuc-baslik").replaceChildren(metin, ...(ad ? [ikon(ad)] : []));
+}
+
+function skorKutu(deger, etiket, ek = "", ad = "") {
   const d = document.createElement("div");
   d.className = "skor-kutu " + ek;
   const b = document.createElement("b");
   b.textContent = deger;
   const s = document.createElement("small");
-  s.textContent = etiket;
+  if (ad) s.append(ikon(ad));
+  s.append(etiket);
   d.append(b, s);
   return d;
 }
@@ -443,22 +510,32 @@ function duelloBitir(r) {
   const [p1, p2] = r.puan;
   const kazanan = p1 === p2 ? -1 : p1 > p2 ? 0 : 1;
   $("sonuc-ust").textContent = `Düello · ${katMetni(sonAyar.kategoriler)} · ${r.toplam} soru`;
-  $("sonuc-baslik").textContent = kazanan === -1 ? "Berabere! 🤝" : `${r.adlar[kazanan]} kazandı! 🏆`;
-  $("sonuc-skor").replaceChildren(
-    skorKutu(String(p1), r.adlar[0], "mavi" + (kazanan === 0 ? " lider" : "")),
-    skorKutu(String(p2), r.adlar[1], "turuncu" + (kazanan === 1 ? " lider" : "")),
-  );
-  const bos = r.toplam - r.dogru[0] - r.dogru[1];
-  $("sonuc-detay").textContent = `${r.adlar[0]}: ${r.dogru[0]} doğru · ${r.adlar[1]}: ${r.dogru[1]} doğru · Kimsenin bilemediği: ${bos}`;
+  sonucBaslik(kazanan === -1 ? "Berabere!" : `${r.adlar[kazanan]} kazandı!`, kazanan === -1 ? "esit" : "kupa");
+  $("sonuc-skor").replaceChildren(...[0, 1].map((o) => duelloKutusu(
+    r.adlar[o], r.puan[o], r.dogru[o], enIyiKategori(r.kayit[o]), (o ? "turuncu" : "mavi") + (kazanan === o ? " lider" : ""),
+  )));
+  $("sonuc-detay").textContent = r.bos ? `Kimsenin bilemediği: ${r.bos} soru` : "";
+  sonucKategori(null);
+  kartVerisi = { tur: "duello", adlar: r.adlar, puan: r.puan, dogru: r.dogru, toplam: r.toplam, kazanan };
   $("gozden-gecir").hidden = true;
   paylasimMetni = kazanan === -1
-    ? `KültüRo düellosunda ${p1}-${p2} berabere kaldık! Sıra sizde.`
-    : `KültüRo düellosunda ${r.adlar[kazanan]} ${Math.max(p1, p2)}-${Math.min(p1, p2)} kazandı! Sıra sizde.`;
+    ? `KültüRo düellosunda ${p1}-${p2} berabere kaldık! Sıra sende.`
+    : `KültüRo düellosunda ${r.adlar[kazanan]} ${Math.max(p1, p2)}-${Math.min(p1, p2)} kazandı! Sıra sende.`;
   paylasimUrl = paylasimAdresi(sonAyar);
   $("paylas-bilgi").textContent = "";
+  const ters = kazanan === 1 && ayarlar_().duelloCevir && !matchMedia("(orientation: landscape) and (min-width: 700px)").matches;
   ekranGoster("sonuc");
+  duelloKutla(kazanan, `${r.adlar[kazanan]} kazandı!`, kazanan === 0, ters);
   istatistikYaz();
   olay({ t: "duello", soru: r.toplam });
+}
+
+function duelloKutla(kazanan, ad, alttan, ters = false) {
+  if (kazanan === -1) return;
+  const renkSinifi = kazanan === 0 ? "mavi" : "turuncu";
+  $("sonuc-bas").className = `sonuc-bas kazanan ${renkSinifi}`;
+  titret([30, 60, 30]);
+  kazananiKutla({ ad, renkSinifi, alttan, ters, hedef: $("sonuc-bas") });
 }
 
 async function cevrimiciBaslat(t, sorular) {
@@ -494,12 +571,16 @@ function cevrimiciBitir(r) {
   const [p1, p2] = r.puan;
   const kazanan = r.ayrildi ? 0 : p1 === p2 ? -1 : p1 > p2 ? 0 : 1;
   $("sonuc-ust").textContent = `Çevrim içi düello · ${r.toplam} soru`;
-  $("sonuc-baslik").textContent = r.ayrildi ? `${r.adlar[1]} oyundan ayrıldı` : kazanan === -1 ? "Berabere! 🤝" : kazanan === 0 ? "Kazandın! 🏆" : `${r.adlar[1]} kazandı`;
-  $("sonuc-skor").replaceChildren(
-    skorKutu(String(p1), r.adlar[0], "mavi" + (kazanan === 0 ? " lider" : "")),
-    skorKutu(String(p2), r.adlar[1], "turuncu" + (kazanan === 1 ? " lider" : "")),
+  sonucBaslik(
+    r.ayrildi ? `${r.adlar[1]} oyundan ayrıldı` : kazanan === -1 ? "Berabere!" : kazanan === 0 ? "Kazandın!" : `${r.adlar[1]} kazandı`,
+    !r.ayrildi && (kazanan === -1 ? "esit" : kazanan === 0 && "kupa"),
   );
-  $("sonuc-detay").textContent = `${r.adlar[0]}: ${r.dogru[0]} doğru · ${r.adlar[1]}: ${r.dogru[1]} doğru`;
+  $("sonuc-skor").replaceChildren(...[0, 1].map((o) => duelloKutusu(
+    r.adlar[o], r.puan[o], r.dogru[o], null, (o ? "turuncu" : "mavi") + (kazanan === o ? " lider" : ""),
+  )));
+  $("sonuc-detay").textContent = r.ayrildi ? "Rakibin ayrıldığı için maçı sen kazandın." : "";
+  sonucKategori(r.kayit);
+  kartVerisi = { tur: "duello", adlar: r.adlar, puan: r.puan, dogru: r.dogru, toplam: r.toplam, kazanan };
   $("gozden-gecir").hidden = true;
   paylasimMetni = kazanan === -1
     ? `KültüRo'da çevrim içi düelloda ${p1}-${p2} berabere kaldık!`
@@ -507,6 +588,10 @@ function cevrimiciBitir(r) {
   paylasimUrl = new URL("./", location.href).toString();
   $("paylas-bilgi").textContent = "";
   ekranGoster("sonuc");
+  if (kazanan === 0 && !r.ayrildi) {
+    Ses.bitis();
+    duelloKutla(0, "Kazandın!", true);
+  }
   istatistikYaz();
 }
 
@@ -536,6 +621,21 @@ async function grupBaslat(t) {
       girisDon();
       $("kurulum-hata").textContent = m;
     },
+    lobi: () => {
+      $("g-paylas-bilgi").textContent = "";
+      ekranGoster("grup");
+    },
+    kurucuDegisti: grupTekrar,
+    odaKapandi: (m) => {
+      grup = null;
+      tercih = { ...tercih, mod: "cevrimici", crol: "grup", ckod: "" };
+      urlGuncelle(tercih);
+      $("sonuc-bekle").textContent = m;
+      $("sonuc-bekle").hidden = false;
+      $("tekrar").textContent = "Yeni Oda Kur";
+      $("tekrar").disabled = false;
+      $("tekrar").hidden = false;
+    },
   });
   $("g-paylas-bilgi").textContent = "";
   try { history.replaceState(null, "", location.pathname + "?oda=" + kod); } catch {}
@@ -543,24 +643,35 @@ async function grupBaslat(t) {
   grup.baslat();
 }
 
+function grupTekrar(kurucu) {
+  $("tekrar").hidden = !kurucu;
+  $("tekrar").disabled = false;
+  $("tekrar").textContent = "Aynı Grupla Tekrar Oyna";
+  $("sonuc-bekle").textContent = "Kurucu yeni oyunu açınca odaya kendiliğinden dönersin.";
+  $("sonuc-bekle").hidden = kurucu;
+}
+
 function grupBitir(r) {
-  grup = null;
-  urlGuncelle(tercih);
   if (r.sorular.length) gecmiseEkle(r.sorular);
   Ses.bitis();
   const ben = r.siralama.find((p) => p.no === r.sen);
   $("sonuc-ust").textContent = `Grup oyunu · ${r.siralama.length} kişi · ${r.toplam} soru`;
-  $("sonuc-baslik").textContent = ben.sira === 1 ? "Birinci oldun! 🏆" : `${ben.sira}. oldun`;
-  const madalya = ["🥇", "🥈", "🥉"];
-  $("sonuc-skor").replaceChildren(...r.siralama.slice(0, 3).map((p) => skorKutu(String(p.puan), `${madalya[p.sira - 1]} ${p.ad}`, p.no === r.sen ? "lider" : "")));
-  $("sonuc-detay").textContent = `${r.toplam} sorudan ${ben.dogru} doğru, ${ben.puan} puan.`;
-  $("sonuc-siralama").replaceChildren(...siralamaListesi(r.siralama, r.sen));
-  $("sonuc-siralama").hidden = false;
+  sonucBaslik(ben.sira === 1 ? "Birinci oldun!" : `${ben.sira}. oldun`, ben.sira === 1 && "kupa");
+  $("sonuc-skor").replaceChildren(...r.siralama.slice(0, 3).map((p) => skorKutu(String(p.puan), `${p.sira}. ${p.ad}`, p.no === r.sen ? "lider" : "", "madalya")));
+  const kat = sonucKategori(r.kayit.length === r.toplam ? r.kayit : null);
+  kartVerisi = {
+    tur: "grup", ust: `Grup oyunu · ${r.siralama.length} kişi arasında`, buyuk: `${ben.sira}.`, birim: "oldum", harita: kat ? r.kayit.map((k) => k.dogruMu) : [],
+    orta: `${ben.puan} puan, ${ben.dogru} doğru`, kat, cagri: "Sen kaçıncı olursun?", simge: ben.sira <= 3 ? "kupa" : KAT_SIMGE[kat?.id] || "zar",
+  };
+  $("sonuc-ben").textContent = `${r.toplam} sorudan ${ben.dogru} doğru, ${ben.puan} puan.`;
+  $("sonuc-siralama").replaceChildren(...siralamaListesi(r.siralama.slice(3), r.sen));
   $("gozden-gecir").hidden = true;
   paylasimMetni = `KültüRo'da ${r.siralama.length} kişilik yarışmada ${ben.puan} puanla ${ben.sira}. oldum!`;
   paylasimUrl = new URL("./", location.href).toString();
   $("paylas-bilgi").textContent = "";
   ekranGoster("sonuc");
+  sonucDuzeni(true);
+  grupTekrar(r.kurucu);
   istatistikYaz();
 }
 
@@ -599,21 +710,22 @@ async function odaPaylas(kod, bilgiId, cagri) {
   }
 }
 
-$("duello-cik").addEventListener("click", () => {
-  duello?.temizle();
+function duelloCik() {
+  if (!duello) return;
+  if (!confirm("Düellodan çıkılsın mı? Puanlar silinir.")) { duello.devam(); return; }
+  duello.temizle();
   duello = null;
   girisDon();
-});
+}
+$("duello-cik").addEventListener("click", duelloCik);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && duello && !document.querySelector("dialog[open]")) {
-    duello.temizle();
-    duello = null;
-    girisDon();
-  }
+  if (e.key === "Escape" && !e.repeat && !document.querySelector("dialog[open]")) duelloCik();
 });
 
 let paylasimMetni = "";
 let paylasimUrl = "";
+let kartVerisi = null;
+let kartDosyasi = null;
 
 function paylasimAdresi(t) {
   const u = new URL(location.pathname, location.origin);
@@ -623,7 +735,49 @@ function paylasimAdresi(t) {
 }
 
 $("paylas").addEventListener("click", async () => {
-  const bilgi = $("paylas-bilgi");
+  const veri = kartVerisi;
+  if (!veri) return;
+  kartDosyasi = null;
+  $("kart-bilgi").textContent = "Görsel hazırlanıyor…";
+  $("kart-resim").removeAttribute("src");
+  $("kart-paylas").hidden = $("kart-indir").hidden = true;
+  $("kart").showModal();
+  try {
+    const { adres, dosya } = await kartCiz(veri);
+    if (veri !== kartVerisi) return;
+    kartDosyasi = dosya;
+    const olur = !!navigator.canShare?.({ files: [dosya] });
+    $("kart-resim").src = adres;
+    $("kart-resim").alt = `Paylaşım görseli. ${paylasimMetni}`;
+    $("kart-paylas").hidden = !olur;
+    $("kart-indir").hidden = false;
+    $("kart-indir").classList.toggle("buton-ana", !olur);
+    $("kart-bilgi").textContent = olur ? "" : "Görseli indirip hikâyene ya da sohbete ekleyebilirsin.";
+  } catch {
+    $("kart-bilgi").textContent = "Görsel hazırlanamadı. Sonucu metin olarak gönderebilirsin.";
+  }
+});
+
+$("kart-paylas").addEventListener("click", async () => {
+  if (!kartDosyasi) return;
+  try { await navigator.share({ files: [kartDosyasi] }); }
+  catch (e) { if (e?.name !== "AbortError") $("kart-bilgi").textContent = "Görsel paylaşılamadı. İndirip kendin ekleyebilirsin."; }
+});
+
+$("kart-indir").addEventListener("click", () => {
+  if (!kartDosyasi) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(kartDosyasi);
+  a.download = kartDosyasi.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  $("kart-bilgi").textContent = "Görsel indirildi.";
+});
+
+$("kart-kapat").addEventListener("click", () => $("kart").close());
+
+$("kart-metin").addEventListener("click", async () => {
+  const bilgi = $("kart-bilgi");
   try {
     if (navigator.share) {
       await navigator.share({ title: "KültüRo", text: paylasimMetni, url: paylasimUrl });
@@ -636,12 +790,24 @@ $("paylas").addEventListener("click", async () => {
   }
 });
 $("tekrar").addEventListener("click", () => {
+  if (grup) {
+    if (grup.yeniden()) $("tekrar").disabled = true;
+    else $("paylas-bilgi").textContent = "Bağlantı yenileniyor, birkaç saniye sonra tekrar dene.";
+    return;
+  }
   if (!sonAyar) return;
   if (sonAyar.mod === "cevrimici") { girisDon(); return; }
   Ses.hazirla();
   oyunuBaslat(sonAyar);
 });
-$("menuye-don").addEventListener("click", girisDon);
+$("menuye-don").addEventListener("click", () => {
+  if (grup) {
+    grup.cik();
+    grup = null;
+    urlGuncelle(tercih);
+  }
+  girisDon();
+});
 
 function girisDon() {
   ekranGoster("giris");
@@ -670,6 +836,7 @@ function baslangic() {
   onYukle(t.kategoriler);
   sayaciBaslat();
   destekBaslat();
+  dokunusBaslat();
   if (t.crol === "katil" && grupYeriOku(t.ckod)) grupBaslat(t);
 
   window.addEventListener("pageshow", (e) => { if (e.persisted && !grup) girisDon(); });

@@ -1,8 +1,8 @@
-const SURUM = "kulturo-v17";
+const SURUM = "kulturo-v18";
 const KABUK = `${SURUM}-kabuk`;
 const VERI = `${SURUM}-veri`;
 
-const JS_BEKLE_MS = 3000;
+const KOD_BEKLE_MS = 3000;
 
 const KABUK_DOSYALARI = [
   "./",
@@ -22,6 +22,9 @@ const KABUK_DOSYALARI = [
   "js/destek.js",
   "js/sunucu.js",
   "js/soket.js",
+  "js/ikon.js",
+  "js/hareket.js",
+  "js/kart.js",
   "fonts/Outfit-700.woff2",
   "fonts/Nunito-400.woff2",
   "fonts/Nunito-600.woff2",
@@ -91,14 +94,14 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  if (url.pathname.startsWith("/js/")) {
+  if (url.pathname.startsWith("/js/") || url.pathname.startsWith("/css/")) {
     const ag = fetch(istek, { cache: "no-cache" }).then(async (yanit) => {
       if (yanit.ok) await (await caches.open(KABUK)).put(istek, yanit.clone());
       return yanit;
     });
     e.waitUntil(ag.catch(() => {}));
     e.respondWith((async () => {
-      const gec = new Promise((r) => setTimeout(r, JS_BEKLE_MS));
+      const gec = new Promise((r) => setTimeout(r, KOD_BEKLE_MS));
       const yanit = await Promise.race([ag.catch(() => null), gec]);
       if (yanit?.ok) return yanit;
       return (await (await caches.open(KABUK)).match(istek, { ignoreSearch: true })) || ag;

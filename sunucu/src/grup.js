@@ -9,19 +9,26 @@ const MAKS_BEKLEYEN = 25;
 const MAKS_ATILAN = 50;
 const BEKLEME_MS = 30 * 60_000;
 const KOPUK_MS = 90_000;
-const SONUC_MS = 2 * 60_000;
+const SONUC_MS = 5 * 60_000;
+const KURUCU_MS = 15_000;
+const MAKS_GORULEN = 200;
 const ARA_MS = 6000;
 const GECIKME_MS = 600;
 const TABAN = { kolay: 100, orta: 200, zor: 300 };
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
 
-function soruSec(kategoriler, zorluk, sayi) {
+function soruSec(kategoriler, zorluk, sayi, gorulen = []) {
+  const eski = new Set(gorulen);
+  const yeniOnce = (liste) => {
+    const k = karistir(liste);
+    return [...k.filter((id) => !eski.has(id)), ...k.filter((id) => eski.has(id))];
+  };
   const havuz = { kolay: [], orta: [], zor: [] };
   for (const [id, [, z]] of Object.entries(SORULAR)) {
     if (kategoriler.includes(ONEK[id.slice(0, 2)])) havuz[ZORLUK_KISA[z]].push(id);
   }
   const al = (z, n) => {
-    const gruplar = kategoriler.map((k) => karistir(havuz[z].filter((id) => ONEK[id.slice(0, 2)] === k)));
+    const gruplar = kategoriler.map((k) => yeniOnce(havuz[z].filter((id) => ONEK[id.slice(0, 2)] === k)));
     const sonuc = [];
     for (let i = 0; sonuc.length < n && gruplar.some((g) => g.length > i); i++) {
       for (const g of karistir(gruplar)) if (g[i] && sonuc.length < n) sonuc.push(g[i]);
@@ -80,6 +87,10 @@ export class Grup extends DurableObject {
     if (S.durum === "bekliyor" && S.oyuncular.length > 1) {
       for (const p of S.oyuncular) if (p.kopuk) hedef.push(p.kopuk + KOPUK_MS);
     }
+    if (S.durum === "bitti" && this._bagli().length) {
+      const k = S.oyuncular.find((p) => p.no === S.kurucu);
+      if (k?.kopuk) hedef.push(k.kopuk + KURUCU_MS);
+    }
     const yeni = hedef.length ? Math.min(...hedef) : 0;
     const eski = await this.ctx.storage.getAlarm();
     if (!yeni) { if (eski) await this.ctx.storage.deleteAlarm(); }
@@ -128,7 +139,9 @@ export class Grup extends DurableObject {
     }
     if (m.t === "cevap") return this._cevap(p, m);
     if (m.t === "cik") return this._cik(ws, p);
-    if (p.no !== this.S.kurucu || this.S.durum !== "bekliyor") return;
+    if (p.no !== this.S.kurucu) return;
+    if (m.t === "yeniden" && this.S.durum === "bitti") return this._yeniden();
+    if (this.S.durum !== "bekliyor") return;
     if (m.t === "baslat") return this._baslat(ws);
     if (m.t === "at") return this._at(p, m);
     if (m.t === "kilit") {
@@ -181,6 +194,7 @@ export class Grup extends DurableObject {
         this._odaYayinla();
       }
     }
+    if (S.durum === "bitti") this._kurucuDevret();
     if (S.zaman && simdi >= S.zaman - 50) {
       const tur = S.tur;
       S.zaman = 0;
@@ -188,7 +202,7 @@ export class Grup extends DurableObject {
       if (tur === "soru") return this._sonrakiSoru();
       if (tur === "coz") return this._coz();
       if (tur === "bekleme") return this._kapat("Oda uzun süre başlatılmadığı için kapandı.");
-      if (tur === "sonuc") return this._kapat();
+      if (tur === "sonuc") return this._kapat("Oda kapandı. Yeni bir oda kurabilirsin.");
     }
     await this._kaydet();
   }
@@ -219,6 +233,16 @@ export class Grup extends DurableObject {
     const S = this.S;
     if (S.oyuncular.some((p) => p.no === S.kurucu)) return;
     S.kurucu = (S.oyuncular.find((p) => !p.kopuk) || S.oyuncular[0]).no;
+  }
+
+  _kurucuDevret() {
+    const S = this.S;
+    const k = S.oyuncular.find((p) => p.no === S.kurucu);
+    if (k?.anahtar && (!k.kopuk || Date.now() - k.kopuk < KURUCU_MS - 50)) return;
+    const yeni = this._bagli()[0];
+    if (!yeni || yeni.no === S.kurucu) return;
+    S.kurucu = yeni.no;
+    this._yayinla(() => ({ t: "kurucu", no: yeni.no }));
   }
 
   _oyuncuEkle(ws, ad) {
@@ -317,8 +341,24 @@ export class Grup extends DurableObject {
       p.anahtar = "";
       if (!this._bagli().length) return this._kapat();
       if (S.durum === "oyun" && this._hepsiCevapladi()) return this._coz();
+      if (S.durum === "bitti") this._kurucuDevret();
     }
     await this._kaydet();
+  }
+
+  async _yeniden() {
+    const S = this.S;
+    const simdi = Date.now();
+    S.oyuncular = S.oyuncular.filter((p) => p.anahtar && !(p.kopuk && simdi - p.kopuk >= KOPUK_MS));
+    for (const p of S.oyuncular) Object.assign(p, { puan: 0, dogru: 0, secim: null, kazanc: 0 });
+    S.gorulen = [...(S.gorulen || []), ...S.sorular].slice(-MAKS_GORULEN);
+    S.sorular = [];
+    S.cozuldu = false;
+    S.durum = "bekliyor";
+    S.zaman = simdi + BEKLEME_MS;
+    S.tur = "bekleme";
+    await this._kaydet();
+    this._odaYayinla();
   }
 
   async _at(kurucu, m) {
@@ -342,7 +382,7 @@ export class Grup extends DurableObject {
     const bagli = this._bagli();
     if (bagli.length < 2) return gonder(ws, { t: "uyari", m: "Başlamak için en az 2 kişi gerekli." });
     S.oyuncular = bagli;
-    S.sorular = soruSec(S.ayar.kategoriler, S.ayar.zorluk, S.ayar.sayi);
+    S.sorular = soruSec(S.ayar.kategoriler, S.ayar.zorluk, S.ayar.sayi, S.gorulen);
     S.durum = "oyun";
     S.sayildi = true;
     S.indeks = -1;
@@ -435,7 +475,7 @@ export class Grup extends DurableObject {
   }
 
   _bittiMesaji() {
-    return { t: "bitti", siralama: this._siralama(), toplam: this.S.sorular.length };
+    return { t: "bitti", siralama: this._siralama(), toplam: this.S.sorular.length, kurucu: this.S.kurucu };
   }
 
   async _bitir() {
@@ -444,6 +484,7 @@ export class Grup extends DurableObject {
     S.sayildi = false;
     S.zaman = Date.now() + SONUC_MS;
     S.tur = "sonuc";
+    this._kurucuDevret();
     await this._kaydet();
     const veri = this._bittiMesaji();
     this._yayinla(() => veri);

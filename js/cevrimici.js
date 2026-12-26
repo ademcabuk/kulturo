@@ -2,6 +2,8 @@ import { kategoriYukle, Zamanlayici, zamanlayiciKaydet } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
 import { SUNUCU, BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
 import { OyunSoketi } from "./soket.js";
+import { adimCiz, sureYaz } from "./ikon.js";
+import { puanYaz, soruGecisi } from "./hareket.js";
 
 const HARFLER = ["A", "B", "C", "D"];
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
@@ -35,6 +37,7 @@ export class Cevrimici {
     this.adlar = ["", ""];
     this.puan = [0, 0];
     this.dogru = [0, 0];
+    this.kayit = [];
     this.indeks = -1;
     this.sira = null;
     this.cevaplandi = false;
@@ -48,6 +51,7 @@ export class Cevrimici {
   async baslat() {
     this._lobi(this.rol === "kur" ? "Oda kuruluyor…" : "Odaya bağlanılıyor…");
     $("c-kod").textContent = this.kod;
+    $("c-ilerleme").replaceChildren();
     $("c-paylas").hidden = this.rol !== "kur";
     $("c-secenekler").addEventListener("click", this._tik);
     if (this.rol === "kur") {
@@ -138,12 +142,12 @@ export class Cevrimici {
     if (m.t === "bitti") {
       this.bitti = true;
       this.temizle();
-      return this.bittiFn?.({ adlar: this.adlar, puan: m.puan, dogru: m.dogru, toplam: m.toplam, sorular: this.sorular });
+      return this.bittiFn?.({ adlar: this.adlar, puan: m.puan, dogru: m.dogru, toplam: m.toplam, sorular: this.sorular, kayit: this.kayit });
     }
     if (m.t === "rakip-ayrildi") {
       this.bitti = true;
       this.temizle();
-      return this.bittiFn?.({ adlar: this.adlar, puan: this.puan, dogru: this.dogru, toplam: this.sorular.length, sorular: this.sorular, ayrildi: true });
+      return this.bittiFn?.({ adlar: this.adlar, puan: this.puan, dogru: this.dogru, toplam: this.sorular.length, sorular: this.sorular, kayit: this.kayit, ayrildi: true });
     }
   }
 
@@ -151,8 +155,8 @@ export class Cevrimici {
     this.adlar = [m.adlar[m.sen], m.adlar[1 - m.sen]];
     $("c-ad-sen").textContent = this.adlar[0];
     $("c-ad-rakip").textContent = this.adlar[1];
-    $("c-puan-sen").textContent = "0";
-    $("c-puan-rakip").textContent = "0";
+    puanYaz($("c-puan-sen"), 0, true);
+    puanYaz($("c-puan-rakip"), 0, true);
     this.sureSn = m.ayar?.sure || 20;
     this._lobi(`${this.adlar[1]} geldi! Sorular hazırlanıyor…`);
     if (this.rol === "kur") { this.sorular = this.hostSorular; return; }
@@ -168,13 +172,14 @@ export class Cevrimici {
     const s = this.sorular[m.i];
     if (!s) { this.bekleyen = m; return; }
     this.bekleyen = null;
+    if (m.i > 0 && !$("c-oyun").hidden) soruGecisi([$("c-soru"), $("c-secenekler")]);
     this.indeks = m.i;
     this.sira = m.sira;
     this.cevaplandi = false;
     $("c-lobi").hidden = true;
     $("c-oyun").hidden = false;
     $("c-sira").textContent = `${m.i + 1} / ${this.sorular.length}`;
-    $("c-ilerleme").style.width = `${(m.i / this.sorular.length) * 100}%`;
+    adimCiz($("c-ilerleme"), m.i, this.sorular.length);
     $("c-soru").textContent = s.soru;
     $("c-durum").textContent = "";
     $("c-durum").className = "c-durum";
@@ -195,13 +200,10 @@ export class Cevrimici {
       return b;
     }));
     this.zaman?.durdur();
-    this.zaman = new Zamanlayici(m.sure / 1000, (kalan, oran) => {
-      const d = $("c-sure");
-      d.style.transform = `scaleX(${oran})`;
-      d.classList.toggle("az", kalan <= 5);
-    }, () => {});
+    const ciz = (kalan, oran) => sureYaz($("c-sure"), [$("c-sure-yazi")], kalan, oran);
+    this.zaman = new Zamanlayici(m.sure / 1000, ciz, () => {});
     zamanlayiciKaydet(this.zaman);
-    $("c-sure").style.transform = "scaleX(1)";
+    ciz(m.sure / 1000, 1);
     this.zaman.baslat();
     $("c-soru").focus({ preventScroll: true });
   }
@@ -244,10 +246,11 @@ export class Cevrimici {
       else if (i === m.secim) b.classList.add("yanlis");
     });
     this.puan = m.puan;
+    this.kayit.push({ soru: s, dogruMu: m.kazanc > 0 });
     if (m.kazanc) this.dogru[0] += 1;
     if (m.rakipKazanc) this.dogru[1] += 1;
-    $("c-puan-sen").textContent = String(m.puan[0]);
-    $("c-puan-rakip").textContent = String(m.puan[1]);
+    puanYaz($("c-puan-sen"), m.puan[0]);
+    puanYaz($("c-puan-rakip"), m.puan[1]);
     const rakip = this.adlar[1];
     const rakipYazi = m.rakipKazanc ? `${rakip} de bildi (+${m.rakipKazanc}).` : m.rakipSecim === null ? `${rakip} cevap vermedi.` : `${rakip} yanıldı.`;
     let yazi;

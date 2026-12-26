@@ -2,6 +2,8 @@ import { kategoriYukle, Zamanlayici, zamanlayiciKaydet, KATEGORI_ADLARI, ZORLUK_
 import { Ses, titret, ayarlar_ } from "./settings.js";
 import { BAGLANTI_MESAJ, baglantiYoklat, olay } from "./sunucu.js";
 import { OyunSoketi } from "./soket.js";
+import { ikon, adimCiz, sureYaz } from "./ikon.js";
+import { puanYaz, soruGecisi } from "./hareket.js";
 
 const HARFLER = ["A", "B", "C", "D"];
 const ONEK = { tr: "turkiye", dn: "dunya", hd: "hayvanlar-doga", ib: "insan-bilim", dg: "deniz-gokyuzu" };
@@ -36,13 +38,15 @@ export function siralamaListesi(liste, sen) {
 }
 
 export class Grup {
-  constructor({ rol, kod, ad, ayar, bitti, hata }) {
-    Object.assign(this, { rol, kod, ad, ayar, bittiFn: bitti, hataFn: hata });
+  constructor({ rol, kod, ad, ayar, bitti, hata, lobi, kurucuDegisti, odaKapandi }) {
+    Object.assign(this, { rol, kod, ad, ayar, bittiFn: bitti, hataFn: hata, lobiFn: lobi, kurucuFn: kurucuDegisti, odaKapandiFn: odaKapandi });
+    this.bitti = false;
     this.anahtar = rol === "katil" ? grupYeriOku(kod) : "";
     this.sen = 0;
     this.deneme = 0;
     this.ilkDeneme = 0;
     this.sorular = [];
+    this.kayit = [];
     this.indeks = -1;
     this.sira = null;
     this.cevaplandi = true;
@@ -57,8 +61,8 @@ export class Grup {
   baslat() {
     $("g-lobi").hidden = false;
     $("g-oyun").hidden = true;
-    $("g-ilerleme").style.width = "0";
-    $("g-puan").textContent = "0";
+    $("g-ilerleme").replaceChildren();
+    puanYaz($("g-puan"), 0, true);
     $("g-kod").textContent = this.kod;
     $("g-kisiler").replaceChildren();
     $("g-sayi").textContent = "";
@@ -145,6 +149,27 @@ export class Grup {
     try { this.ws?.close(1000); } catch {}
   }
 
+  yeniden() {
+    if (this.ws?.readyState !== 1) return false;
+    this._gonder({ t: "yeniden" });
+    return true;
+  }
+
+  _lobiyeDon() {
+    this.bitti = false;
+    this.sorular = [];
+    this.kayit = [];
+    this.soru = null;
+    this.indeks = -1;
+    this.sira = null;
+    this.cevaplandi = true;
+    $("g-lobi").hidden = false;
+    $("g-oyun").hidden = true;
+    $("g-ilerleme").replaceChildren();
+    puanYaz($("g-puan"), 0, true);
+    this.lobiFn?.();
+  }
+
   get oyunda() { return !$("g-oyun").hidden; }
 
   _gonder(v) {
@@ -155,7 +180,8 @@ export class Grup {
     if (this.kapandi) return;
     grupYeriYaz(null);
     this.temizle();
-    this.hataFn?.(m);
+    if (this.bitti) this.odaKapandiFn?.(m);
+    else this.hataFn?.(m);
   }
 
   _durum(yazi, sinif = "") {
@@ -174,15 +200,19 @@ export class Grup {
         return;
       case "hata": return this._hata(m.m);
       case "uyari": return this._durum(m.m);
-      case "oda": return this._oda(m);
+      case "oda":
+        if (this.bitti) this._lobiyeDon();
+        return this._oda(m);
+      case "kurucu": return this.kurucuFn?.(m.no === this.sen);
       case "basla": return this._basla(m);
       case "soru": return this._soru(m);
       case "sayac": if (m.i === this.indeks && !this.sonucta) this._sayac(m); return;
       case "sonuc": return this._sonuc(m);
       case "bitti":
-        grupYeriYaz(null);
-        this.temizle();
-        return this.bittiFn?.({ siralama: m.siralama, toplam: m.toplam, sen: this.sen, sorular: this.sorular });
+        if (this.bitti) return this.kurucuFn?.(m.kurucu === this.sen);
+        this.zaman?.durdur();
+        this.bitti = true;
+        return this.bittiFn?.({ siralama: m.siralama, toplam: m.toplam, sen: this.sen, kurucu: m.kurucu === this.sen, sorular: this.sorular, kayit: this.kayit });
     }
   }
 
@@ -198,11 +228,14 @@ export class Grup {
     $("g-sayi").textContent = `${m.oyuncular.length} / ${m.maks} kişi`;
     $("g-kisiler").replaceChildren(...m.oyuncular.map((p) => {
       const li = oge("li", "g-kisi" + (p.no === this.sen ? " sen" : "") + (p.kopuk ? " kopuk" : ""));
-      li.append(oge("span", "", `${p.no === m.kurucu ? "👑 " : ""}${p.ad}${p.kopuk ? " (bağlantı koptu)" : ""}`));
+      if (p.no === m.kurucu) li.append(ikon("tac"), oge("span", "gorsel-gizli", "Kurucu:"));
+      li.append(oge("span", "", `${p.ad}${p.kopuk ? " (bağlantı koptu)" : ""}`));
       if (benKurucu && p.no !== this.sen) {
-        const b = oge("button", "g-at", "×");
+        const b = oge("button", "g-at");
+        b.append(ikon("kapat"));
         b.type = "button";
         b.dataset.no = String(p.no);
+        b.dataset.ad = p.ad;
         b.setAttribute("aria-label", `${p.ad} adlı oyuncuyu çıkar`);
         li.append(b);
       }
@@ -219,12 +252,14 @@ export class Grup {
 
   _kisiTik(e) {
     const b = e.target.closest(".g-at");
-    if (b) this._gonder({ t: "at", no: Number(b.dataset.no) });
+    if (!b) return;
+    const { no, ad } = b.dataset;
+    if (confirm(`${ad} odadan çıkarılsın mı? Bu odaya tekrar giremeyebilir.`)) this._gonder({ t: "at", no: Number(no) });
   }
 
   _basla(m) {
     this._yukle(m.ayar.kategoriler);
-    $("g-puan").textContent = String(m.puan);
+    puanYaz($("g-puan"), m.puan, true);
     $("g-kurucu").hidden = true;
     this._durum(m.devam ? "Oyuna döndün. Sıradaki soru geliyor…" : "Hazır ol, oyun başlıyor!");
     if (!m.devam) Ses.joker();
@@ -237,6 +272,7 @@ export class Grup {
     try { s = (await kategoriYukle(ONEK[m.id.slice(0, 2)])).find((x) => x.id === m.id); } catch {}
     if (this.kapandi || this.son !== m) return;
     if (!s) return this._hata("Sorular yüklenemedi. Sayfayı yenileyip tekrar dene.");
+    if (this.oyunda && m.i !== this.indeks) soruGecisi([$("g-soru"), $("g-secenekler")]);
     this.soru = s;
     if (!this.sorular.includes(s)) this.sorular.push(s);
     this.indeks = m.i;
@@ -247,7 +283,7 @@ export class Grup {
     $("g-oyun").hidden = false;
     $("g-sonuc").hidden = true;
     $("g-sira").textContent = `${m.i + 1} / ${m.toplam}`;
-    $("g-ilerleme").style.width = `${(m.i / m.toplam) * 100}%`;
+    adimCiz($("g-ilerleme"), m.i, m.toplam);
     $("g-soru").textContent = s.soru;
     this._durum(this.cevaplandi ? "Cevabın alındı. Diğerleri bekleniyor…" : "");
     this._sayac(m);
@@ -263,11 +299,7 @@ export class Grup {
       return b;
     }));
     this.zaman?.durdur();
-    const ciz = (kalan) => {
-      const d = $("g-sure");
-      d.style.transform = `scaleX(${Math.max(0, Math.min(1, (kalan * 1000) / m.sure))})`;
-      d.classList.toggle("az", kalan <= 5);
-    };
+    const ciz = (kalan) => sureYaz($("g-sure"), [$("g-sure-yazi")], kalan, (kalan * 1000) / m.sure);
     const kalan = Math.max(0.1, (m.kalan - (performance.now() - gelis)) / 1000);
     this.zaman = new Zamanlayici(kalan, ciz, () => {});
     zamanlayiciKaydet(this.zaman);
@@ -309,12 +341,13 @@ export class Grup {
   }
 
   _sonuc(m) {
-    $("g-puan").textContent = String(m.puan);
+    puanYaz($("g-puan"), m.puan);
     if (m.i !== this.indeks || !this.soru) return;
     this.zaman?.durdur();
     this.sonucta = true;
     this.cevaplandi = true;
     const s = this.soru;
+    this.kayit.push({ soru: s, dogruMu: m.kazanc > 0 });
     for (const b of $("g-secenekler").children) {
       const i = Number(b.dataset.indeks);
       b.disabled = true;

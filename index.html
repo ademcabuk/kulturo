@@ -65,12 +65,12 @@
     {
       "@type": "Question",
       "name": "Aynı telefondan iki kişi nasıl oynanır?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Giriş ekranında Düello modunu seçin. Ekran ikiye bölünür; telefonu masaya koyup karşılıklı oturduğunuzda her oyuncu kendi yarısındaki seçeneklere dokunur. İki oyuncu da cevaplar; doğruyu ilk veren daha fazla puan alır." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Giriş ekranında Düello modunu seç. Ekran ikiye bölünür; telefonu masaya koyup arkadaşınla karşılıklı oturduğunda her oyuncu kendi yarısındaki seçeneklere dokunur. İki oyuncu da cevaplar; doğruyu ilk veren daha fazla puan alır." }
     },
     {
       "@type": "Question",
       "name": "Üyelik gerekiyor mu, verilerim saklanıyor mu?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Üyelik gerekmez. Ayarlarınız ve rekorlarınız yalnızca kendi cihazınızın tarayıcı belleğinde tutulur. Sunucuda sadece kimliksiz günlük kullanım sayıları tutulur." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Üyelik gerekmez. Ayarların ve rekorların yalnızca kendi cihazının tarayıcı belleğinde tutulur. Sunucuda sadece kimliksiz günlük kullanım sayıları tutulur." }
     },
     {
       "@type": "Question",
@@ -84,16 +84,36 @@
 <body>
 <a class="atla" href="#ana">İçeriğe geç</a>
 
+<svg class="gorsel-gizli" width="0" height="0" aria-hidden="true">
+<symbol id="i-kapat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-soru" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.4a2.8 2.8 0 1 1 4.3 2.4c-1 .6-1.6 1.1-1.6 2.1M12 17v.01"/></symbol>
+<symbol id="i-ayar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7M17 7h3M4 17h3M13 17h7"/><circle cx="14" cy="7" r="2.8"/><circle cx="10" cy="17" r="2.8"/></symbol>
+<symbol id="i-zar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.7 8.7v.01M12 12v.01M15.3 15.3v.01M15.3 8.7v.01M8.7 15.3v.01"/></symbol>
+<symbol id="i-ay-yildiz" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M13.6 6.6a7 7 0 1 0 0 10.8 5.6 5.6 0 1 1 0-10.8z"/><path fill="currentColor" stroke="none" d="M18 8.6l.8 2.4h2.5l-2 1.5.7 2.4-2-1.4-2 1.4.7-2.4-2-1.5h2.5z"/></symbol>
+<symbol id="i-dunya" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z"/></symbol>
+<symbol id="i-pati" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12.5c-2.7 0-5 2.5-5 4.8 0 1.6 1.2 2.4 2.5 2.4 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.3 0 2.5-.8 2.5-2.4 0-2.3-2.3-4.8-5-4.8z"/><path d="M4.8 10.5v1M9 5v1.5M15 5v1.5M19.2 10.5v1" stroke-width="3"/></symbol>
+<symbol id="i-deney" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3h5M10.5 3v6L5.3 17.8A2.1 2.1 0 0 0 7.1 21h9.8a2.1 2.1 0 0 0 1.8-3.2L13.5 9V3M8 14.5h8"/></symbol>
+<symbol id="i-dalga" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9.5a4 4 0 0 1 8 0M12 2.5v.5M5.5 5l.4.4M18.5 5l-.4.4M3 14.5c1.5 0 1.5-1.3 3-1.3s1.5 1.3 3 1.3 1.5-1.3 3-1.3 1.5 1.3 3 1.3 1.5-1.3 3-1.3 1.5 1.3 3 1.3M3 19.5c1.5 0 1.5-1.3 3-1.3s1.5 1.3 3 1.3 1.5-1.3 3-1.3 1.5 1.3 3 1.3 1.5-1.3 3-1.3 1.5 1.3 3 1.3"/></symbol>
+<symbol id="i-yari" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+<symbol id="i-degistir" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h15l-4-4M20 15H5l4 4"/></symbol>
+<symbol id="i-saat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M9.5 2.5h5M12 9.5v4l2.5 1.5"/></symbol>
+<symbol id="i-alev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3c.3 3.8 5 5.6 5 11a5.5 5.5 0 0 1-11 0c0-2 .9-3.4 2-4.6.3 1.5 1 2.3 2 2.6-.4-3 .2-6.3 2-9z"/></symbol>
+<symbol id="i-kupa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3.5 3.5 0 0 0 3.3 3.5M17 6h3v1a3.5 3.5 0 0 1-3.3 3.5M12 14v6M8.5 20.5h7"/></symbol>
+<symbol id="i-madalya" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3l3 5.5M16.5 3l-3 5.5"/><circle cx="12" cy="14.5" r="6"/></symbol>
+<symbol id="i-tac" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 18L3 7.5l5 4 4-6.5 4 6.5 5-4L19.5 18z"/></symbol>
+<symbol id="i-esit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14M5 15h14"/></symbol>
+</svg>
+
 <header class="ust-serit">
   <a class="logo" href="./" aria-label="KültüRo ana sayfa">
     <img src="assets/favicon.svg" width="36" height="36" alt="">
     <span class="logo-yazi">Kültü<span>Ro</span></span>
   </a>
   <button type="button" class="ikon-buton" id="destek-ac" aria-label="Destek" aria-haspopup="dialog">
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M9 9.2a3 3 0 1 1 4.6 2.6c-1 .6-1.6 1.1-1.6 2.2M12 17.4v.1"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <svg class="ikon" width="24" height="24" aria-hidden="true"><use href="#i-soru"/></svg>
   </button>
   <button type="button" class="ikon-buton" id="ayarlar-ac" aria-label="Ayarlar" aria-haspopup="dialog">
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+    <svg class="ikon" width="24" height="24" aria-hidden="true"><use href="#i-ayar"/></svg>
   </button>
 </header>
 
@@ -105,7 +125,7 @@
 
       <form id="kurulum" novalidate>
         <fieldset class="grup">
-          <legend>Nasıl oynayacaksınız?</legend>
+          <legend>Nasıl oynamak istersin?</legend>
           <div class="segment segment-3">
             <label><input type="radio" name="mod" value="tek" checked><span><b>Tek Kişilik</b><small>Kendini sına</small></span></label>
             <label><input type="radio" name="mod" value="duello"><span><b>Düello</b><small>Aynı ekranda 2 kişi</small></span></label>
@@ -137,12 +157,12 @@
         <fieldset class="grup" id="kat-grup">
           <legend>Kategori <small>(birden fazla seçebilirsin)</small></legend>
           <div class="kategoriler" id="kategori-secim">
-            <label class="kat kat-karisik"><input type="checkbox" name="karisik" value="karisik"><span><i aria-hidden="true">🎲</i>Karışık</span></label>
-            <label class="kat kat-turkiye"><input type="checkbox" name="kategori" value="turkiye" checked><span><i aria-hidden="true"><svg class="bayrak" viewBox="0 0 30 20" width="24" height="16"><rect width="30" height="20" fill="#e30a17"/><circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#e30a17"/><polygon points="16.917,10 18.644,9.439 18.644,7.622 19.712,9.092 21.44,8.531 20.372,10 21.44,11.469 19.712,10.908 18.644,12.378 18.644,10.561" fill="#fff"/></svg></i>Türkiye</span></label>
-            <label class="kat kat-dunya"><input type="checkbox" name="kategori" value="dunya"><span><i aria-hidden="true">🌍</i>Dünya</span></label>
-            <label class="kat kat-hayvanlar-doga"><input type="checkbox" name="kategori" value="hayvanlar-doga"><span><i aria-hidden="true">🦊</i>Hayvanlar ve Doğa</span></label>
-            <label class="kat kat-insan-bilim"><input type="checkbox" name="kategori" value="insan-bilim"><span><i aria-hidden="true">🧬</i>İnsan ve Bilim</span></label>
-            <label class="kat kat-deniz-gokyuzu"><input type="checkbox" name="kategori" value="deniz-gokyuzu"><span><i aria-hidden="true">🌊</i>Deniz ve Gökyüzü</span></label>
+            <label class="kat kat-karisik"><input type="checkbox" name="karisik" value="karisik"><span><i aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-zar"/></svg></i>Karışık</span></label>
+            <label class="kat kat-turkiye"><input type="checkbox" name="kategori" value="turkiye" checked><span><i aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-ay-yildiz"/></svg></i>Türkiye</span></label>
+            <label class="kat kat-dunya"><input type="checkbox" name="kategori" value="dunya"><span><i aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-dunya"/></svg></i>Dünya</span></label>
+            <label class="kat kat-hayvanlar-doga"><input type="checkbox" name="kategori" value="hayvanlar-doga"><span><i aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-pati"/></svg></i>Hayvanlar ve Doğa</span></label>
+            <label class="kat kat-insan-bilim"><input type="checkbox" name="kategori" value="insan-bilim"><span><i aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-deney"/></svg></i>İnsan ve Bilim</span></label>
+            <label class="kat kat-deniz-gokyuzu"><input type="checkbox" name="kategori" value="deniz-gokyuzu"><span><i aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-dalga"/></svg></i>Deniz ve Gökyüzü</span></label>
           </div>
         </fieldset>
 
@@ -167,8 +187,10 @@
           </fieldset>
         </div>
 
-        <p class="hata-mesaj" id="kurulum-hata" role="alert" aria-live="assertive"></p>
-        <button type="submit" class="buton buton-ana buton-buyuk" id="basla">Oyunu Başlat</button>
+        <div class="basla-cubugu">
+          <p class="hata-mesaj" id="kurulum-hata" role="alert" aria-live="assertive"></p>
+          <button type="submit" class="buton buton-ana buton-buyuk" id="basla">Oyunu Başlat</button>
+        </div>
       </form>
       <p class="istatistik" id="istatistik" aria-live="polite"></p>
     </div>
@@ -177,26 +199,25 @@
   <section id="ekran-oyun" class="ekran" aria-label="Oyun" hidden>
     <div class="oyun-ust">
       <button type="button" class="ikon-buton" id="oyun-cik" aria-label="Oyundan çık">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+        <svg class="ikon" width="22" height="22" aria-hidden="true"><use href="#i-kapat"/></svg>
       </button>
-      <div class="ilerleme" aria-hidden="true"><div class="ilerleme-dolu" id="ilerleme"></div></div>
+      <div class="ilerleme" id="ilerleme" aria-hidden="true"></div>
       <div class="puan-kutu"><span class="gorsel-gizli">Puan:</span><strong id="puan">0</strong></div>
     </div>
     <div class="soru-bilgi">
       <span id="soru-sira">1 / 10</span>
       <span class="rozet" id="soru-rozet">Türkiye · Kolay</span>
     </div>
-    <div class="sure" id="sure-kutu" aria-hidden="true"><div class="sure-dolu" id="sure"></div><span id="sure-yazi">20</span></div>
-
     <div class="soru-kart">
+      <div class="sure-satir" id="sure-kutu" aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-saat"/></svg><div class="sure"><div class="sure-dolu" id="sure"></div></div><span class="sure-sayi"><b id="sure-yazi">20</b> sn</span></div>
       <h2 class="soru-metin" id="soru-metin" tabindex="-1">Soru yükleniyor…</h2>
       <div class="secenekler" id="secenekler" role="group" aria-label="Seçenekler"></div>
     </div>
 
-    <div class="jokerler" role="group" aria-label="Jokerler">
-      <button type="button" class="joker" id="joker-yari" aria-label="Yarı yarıya joker: iki yanlış şıkkı eler"><b>%50</b><small>Yarı yarıya</small></button>
-      <button type="button" class="joker" id="joker-pas" aria-label="Pas joker: soruyu yenisiyle değiştirir"><b>↻</b><small>Pas</small></button>
-      <button type="button" class="joker" id="joker-sure" aria-label="Süre joker: 10 saniye ekler"><b>+10</b><small>Saniye</small></button>
+    <div class="jokerler" id="jokerler" role="group" aria-label="Jokerler">
+      <button type="button" class="joker" id="joker-yari" aria-label="Yarı yarıya joker: iki yanlış şıkkı eler"><svg class="ikon" width="24" height="24" aria-hidden="true"><use href="#i-yari"/></svg><span>Yarı yarıya</span></button>
+      <button type="button" class="joker" id="joker-pas" aria-label="Pas joker: soruyu yenisiyle değiştirir"><svg class="ikon" width="24" height="24" aria-hidden="true"><use href="#i-degistir"/></svg><span>Pas</span></button>
+      <button type="button" class="joker" id="joker-sure" aria-label="Süre joker: 10 saniye ekler"><svg class="ikon" width="24" height="24" aria-hidden="true"><use href="#i-saat"/></svg><span>+10 saniye</span></button>
     </div>
 
     <div class="geri-bildirim" id="geri-bildirim" hidden>
@@ -209,20 +230,20 @@
 
   <section id="ekran-duello" class="ekran" aria-label="Düello" hidden>
     <div class="yari yari-ust" id="yari-2" data-oyuncu="1">
-      <div class="yari-bas"><span class="yari-ad" id="d-ad-2">Turuncu</span><strong class="yari-puan" id="d-puan-2">0</strong></div>
+      <div class="yari-bas"><span class="yari-ad" id="d-ad-2">Turuncu</span><span class="sure-sayi" aria-hidden="true"><b id="d-sure-yazi-2">20</b> sn</span><strong class="yari-puan" id="d-puan-2">0</strong></div>
       <p class="yari-soru" id="d-soru-2"></p>
       <div class="yari-secenekler" id="d-sec-2"></div>
       <p class="yari-durum" id="d-durum-2" aria-live="polite"></p>
     </div>
     <div class="duello-orta">
       <button type="button" class="ikon-buton kucuk" id="duello-cik" aria-label="Düellodan çık">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+        <svg class="ikon" width="18" height="18" aria-hidden="true"><use href="#i-kapat"/></svg>
       </button>
       <div class="sure duello-sure" aria-hidden="true"><div class="sure-dolu" id="d-sure"></div></div>
       <span class="duello-sira" id="d-sira">1/10</span>
     </div>
     <div class="yari yari-alt" id="yari-1" data-oyuncu="0">
-      <div class="yari-bas"><span class="yari-ad" id="d-ad-1">Mavi</span><strong class="yari-puan" id="d-puan-1">0</strong></div>
+      <div class="yari-bas"><span class="yari-ad" id="d-ad-1">Mavi</span><span class="sure-sayi" aria-hidden="true"><b id="d-sure-yazi-1">20</b> sn</span><strong class="yari-puan" id="d-puan-1">0</strong></div>
       <p class="yari-soru" id="d-soru-1"></p>
       <div class="yari-secenekler" id="d-sec-1"></div>
       <p class="yari-durum" id="d-durum-1" aria-live="polite"></p>
@@ -232,11 +253,11 @@
   <section id="ekran-cevrimici" class="ekran" aria-label="Çevrim içi düello" hidden>
     <div class="oyun-ust">
       <button type="button" class="ikon-buton" id="c-cik" aria-label="Düellodan çık">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+        <svg class="ikon" width="22" height="22" aria-hidden="true"><use href="#i-kapat"/></svg>
       </button>
-      <div class="ilerleme" aria-hidden="true"><div class="ilerleme-dolu" id="c-ilerleme"></div></div>
+      <div class="ilerleme" id="c-ilerleme" aria-hidden="true"></div>
     </div>
-    <div class="c-skor" aria-live="polite">
+    <div class="c-skor">
       <div class="c-oyuncu sen"><span id="c-ad-sen">Sen</span><strong id="c-puan-sen">0</strong></div>
       <div class="c-oyuncu rakip"><span id="c-ad-rakip">Rakip</span><strong id="c-puan-rakip">0</strong></div>
     </div>
@@ -252,8 +273,8 @@
         <span id="c-sira">1 / 10</span>
         <span class="rozet" id="c-rakip"></span>
       </div>
-      <div class="sure" aria-hidden="true"><div class="sure-dolu" id="c-sure"></div></div>
       <div class="soru-kart">
+        <div class="sure-satir" aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-saat"/></svg><div class="sure"><div class="sure-dolu" id="c-sure"></div></div><span class="sure-sayi"><b id="c-sure-yazi">20</b> sn</span></div>
         <h2 class="soru-metin" id="c-soru" tabindex="-1"></h2>
         <div class="secenekler" id="c-secenekler" role="group" aria-label="Seçenekler"></div>
       </div>
@@ -264,9 +285,9 @@
   <section id="ekran-grup" class="ekran" aria-label="Grup oyunu" hidden>
     <div class="oyun-ust">
       <button type="button" class="ikon-buton" id="g-cik" aria-label="Odadan çık">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+        <svg class="ikon" width="22" height="22" aria-hidden="true"><use href="#i-kapat"/></svg>
       </button>
-      <div class="ilerleme" aria-hidden="true"><div class="ilerleme-dolu" id="g-ilerleme"></div></div>
+      <div class="ilerleme" id="g-ilerleme" aria-hidden="true"></div>
       <div class="puan-kutu"><span class="gorsel-gizli">Puan:</span><strong id="g-puan">0</strong></div>
     </div>
     <div class="c-lobi soru-kart" id="g-lobi">
@@ -288,8 +309,8 @@
         <span id="g-sira">1 / 10</span>
         <span class="rozet" id="g-cevaplayan"></span>
       </div>
-      <div class="sure" aria-hidden="true"><div class="sure-dolu" id="g-sure"></div></div>
       <div class="soru-kart">
+        <div class="sure-satir" aria-hidden="true"><svg class="ikon" width="20" height="20" aria-hidden="true"><use href="#i-saat"/></svg><div class="sure"><div class="sure-dolu" id="g-sure"></div></div><span class="sure-sayi"><b id="g-sure-yazi">20</b> sn</span></div>
         <h2 class="soru-metin" id="g-soru" tabindex="-1"></h2>
         <div class="secenekler" id="g-secenekler" role="group" aria-label="Seçenekler"></div>
       </div>
@@ -303,17 +324,22 @@
 
   <section id="ekran-sonuc" class="ekran" aria-labelledby="sonuc-baslik" hidden>
     <div class="sonuc-kart">
-      <p class="sonuc-ust" id="sonuc-ust">Oyun bitti</p>
-      <h2 id="sonuc-baslik" tabindex="-1">Tebrikler!</h2>
+      <div class="sonuc-bas" id="sonuc-bas">
+        <p class="sonuc-ust" id="sonuc-ust">Oyun bitti</p>
+        <h2 id="sonuc-baslik" tabindex="-1">Tebrikler!</h2>
+      </div>
+      <p class="sonuc-ben" id="sonuc-ben" hidden></p>
       <div class="sonuc-skor" id="sonuc-skor"></div>
+      <p class="sonuc-kat" id="sonuc-kat" hidden></p>
       <p class="sonuc-detay" id="sonuc-detay"></p>
       <ol class="g-liste" id="sonuc-siralama" hidden></ol>
       <div class="sonuc-butonlar">
+        <p class="sonuc-bekle" id="sonuc-bekle" role="status" hidden></p>
         <button type="button" class="buton buton-ana" id="tekrar">Tekrar Oyna</button>
         <button type="button" class="buton" id="paylas">Sonucu Paylaş</button>
         <button type="button" class="buton buton-sade" id="menuye-don">Ana Menü</button>
+        <p class="paylas-bilgi" id="paylas-bilgi" role="status"></p>
       </div>
-      <p class="paylas-bilgi" id="paylas-bilgi" role="status"></p>
     </div>
     <div class="gozden-gecir" id="gozden-gecir" hidden>
       <h3>Yanlış ya da boş bıraktıkların</h3>
@@ -329,7 +355,7 @@
     <h3>Tek kişilik mod</h3>
     <p>Her soruda dört seçenek ve isteğe bağlı bir süre bulunur. Hızlı ve doğru cevap daha çok puan getirir; art arda doğru cevaplar seri bonusu kazandırır. Takıldığında her oyunda birer kez kullanabileceğin üç jokerin var: <em>Yarı yarıya</em> iki yanlış şıkkı eler, <em>Pas</em> soruyu yenisiyle değiştirir, <em>+10 saniye</em> sana zaman kazandırır.</p>
     <h3>İki kişilik düello: aynı telefondan iki kişilik oyun</h3>
-    <p>Düello modunda ekran ikiye bölünür. Telefonu masaya koyup karşılıklı oturduğunuzda üst yarı otomatik olarak ters döner, böylece iki taraf da soruyu rahatça okur. İki oyuncu da her soruyu cevaplar; doğru bilen puan alır, doğruyu ilk veren 1,5 kat puan kazanır. Sonuç iki taraf da cevaplayınca açılır. Sevgiliyle oynanacak bir bilgi yarışması, arkadaşlarla genel kültür yarışması ya da kalabalık bir sofrada takım bilgi yarışması için idealdir. Bilgisayarda alt taraf <kbd>1</kbd>–<kbd>4</kbd>, üst taraf <kbd>7</kbd>–<kbd>0</kbd> tuşlarıyla da oynayabilir.</p>
+    <p>Düello modunda ekran ikiye bölünür. Telefonu masaya koyup arkadaşınla karşılıklı oturduğunda üst yarı otomatik olarak ters döner, böylece iki taraf da soruyu rahatça okur. İki oyuncu da her soruyu cevaplar; doğru bilen puan alır, doğruyu ilk veren 1,5 kat puan kazanır. Sonuç iki taraf da cevaplayınca açılır. Sevgiliyle oynanacak bir bilgi yarışması, arkadaşlarla genel kültür yarışması ya da kalabalık bir sofrada takım bilgi yarışması için idealdir. Bilgisayarda alt taraf <kbd>1</kbd>–<kbd>4</kbd>, üst taraf <kbd>7</kbd>–<kbd>0</kbd> tuşlarıyla da oynayabilir.</p>
 
     <h3>Çevrim içi düello ve 20 kişiye kadar grup yarışması</h3>
     <p>Çevrim İçi modda herkes kendi telefonundan oynar. Düello kurup bir arkadaşınla yarışabilir ya da grup odası açıp sınıfını, aileni veya arkadaş grubunu toplayabilirsin. Odayı kuran kodu paylaşır, katılanlar bir takma ad yazar ve kurucu başlatınca aynı soru herkese gelir. Grupta hızlı verilen doğru cevap daha çok puan getirir; her sorudan sonra ilk 5, oyun bitince tam sıralama görünür.</p>
@@ -352,7 +378,7 @@
       </details>
       <details>
         <summary>Aynı telefondan iki kişi nasıl oynanır?</summary>
-        <p>Giriş ekranında <strong>Düello</strong>yu seçip isterseniz takım adlarını yazın. Ekran ikiye bölünür ve her taraf kendi yarısındaki seçeneklere dokunur. Ekran aynı anda iki dokunuşu algılar; iki taraf da cevaplar, doğru bilen puan alır ve doğruyu ilk veren 1,5 kat puan kazanır.</p>
+        <p>Giriş ekranında <strong>Düello</strong>yu seçip istersen takım adlarını yaz. Ekran ikiye bölünür ve her taraf kendi yarısındaki seçeneklere dokunur. Ekran aynı anda iki dokunuşu algılar; iki taraf da cevaplar, doğru bilen puan alır ve doğruyu ilk veren 1,5 kat puan kazanır.</p>
       </details>
       <details>
         <summary>Grup odası nasıl kurulur, kaç kişi katılabilir?</summary>
@@ -393,7 +419,7 @@
     <div class="dialog-bas">
       <h2 id="ayarlar-baslik">Ayarlar</h2>
       <button type="submit" class="ikon-buton" aria-label="Ayarları kapat" value="kapat">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+        <svg class="ikon" width="22" height="22" aria-hidden="true"><use href="#i-kapat"/></svg>
       </button>
     </div>
     <label class="ayar"><span>Ses efektleri</span><input type="checkbox" name="ses" role="switch"></label>
@@ -425,18 +451,32 @@
   </form>
 </dialog>
 
+<dialog id="kart" aria-labelledby="kart-baslik">
+  <div class="dialog-bas">
+    <h2 id="kart-baslik">Sonucu Paylaş</h2>
+    <button type="button" class="ikon-buton" id="kart-kapat" aria-label="Paylaşımı kapat">
+      <svg class="ikon" width="22" height="22" aria-hidden="true"><use href="#i-kapat"/></svg>
+    </button>
+  </div>
+  <div class="kart-cerceve"><img id="kart-resim" width="1080" height="1920" alt=""></div>
+  <p class="kart-bilgi" id="kart-bilgi" role="status"></p>
+  <button type="button" class="buton buton-ana" id="kart-paylas" hidden>Görseli Paylaş</button>
+  <button type="button" class="buton" id="kart-indir" hidden>Görseli İndir</button>
+  <button type="button" class="buton buton-sade" id="kart-metin">Metin Olarak Gönder</button>
+</dialog>
+
 <dialog id="destek" aria-labelledby="destek-baslik">
   <div class="dialog-bas">
     <h2 id="destek-baslik" tabindex="-1">Destek</h2>
     <button type="button" class="ikon-buton" id="destek-kapat" aria-label="Desteği kapat">
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>
+      <svg class="ikon" width="22" height="22" aria-hidden="true"><use href="#i-kapat"/></svg>
     </button>
   </div>
   <div id="destek-sss">
     <label class="d-alan"><span>Sorunu ara</span><input type="search" id="destek-ara" maxlength="60" placeholder="puan, oda kodu, ses…" autocomplete="off"></label>
     <div class="sss" id="destek-liste">
       <details><summary>Puanlar nasıl hesaplanıyor?</summary><p>Tek kişilik oyunda kolay soru 10, orta 20, zor 30 puandır. Hızlı cevap en fazla yarısı kadar ek puan getirir, 3 doğrudan sonra her doğruya 5 seri puanı eklenir. Grup odasında puanlar 10 katıdır ve hız yine ek puan kazandırır. Düelloda doğruyu ilk veren 1,5 kat alır.</p></details>
-      <details><summary>Arkadaşımla uzaktan nasıl oynarım?</summary><p>Çevrim İçi modunu seç. İki kişiyseniz Düello kur, daha kalabalıksanız Grup kur. Çıkan kodu ya da bağlantıyı gönder.</p></details>
+      <details><summary>Arkadaşımla uzaktan nasıl oynarım?</summary><p>Çevrim İçi modunu seç. İki kişi oynayacaksan Düello kur, daha kalabalık bir grup için Grup kur. Çıkan kodu ya da bağlantıyı gönder.</p></details>
       <details><summary>Oda kodu çalışmıyor</summary><p>Kodun eksiksiz yazıldığından emin ol: düello kodu 5, grup kodu 6 hanelidir. Oyun başladıysa, oda kilitliyse ya da doluysa yeni kişi giremez. Kurucudan yeni oda açmasını iste.</p></details>
       <details><summary>Oyun sırasında bağlantım koptu</summary><p>Grup odasında site seni kendiliğinden geri bağlar, puanın durur. Sayfayı yenilersen aynı sekmede odaya dönersin. Çevrim içi düelloda bağlantı koparsa maç biter.</p></details>
       <details><summary>Ses gelmiyor</summary><p>Sağ üstteki Ayarlar'dan ses efektlerini ve ses seviyesini kontrol et. iPhone'da yandaki sessiz anahtarı sesi kapatabilir.</p></details>

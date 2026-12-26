@@ -1,5 +1,7 @@
 import { Zamanlayici, zamanlayiciKaydet, TABAN_PUAN } from "./game.js";
 import { Ses, titret, ayarlar_ } from "./settings.js";
+import { sureYaz } from "./ikon.js";
+import { puanYaz, soruGecisi } from "./hareket.js";
 
 const HARFLER = ["A", "B", "C", "D"];
 const TUSLAR = [
@@ -27,6 +29,8 @@ export class Duello {
     this.indeks = 0;
     this.puan = [0, 0];
     this.dogru = [0, 0];
+    this.bos = 0;
+    this.kayit = [[], []];
     this.secim = [null, null];
     this.sira = [];
     this.cozuldu = false;
@@ -43,6 +47,7 @@ export class Duello {
       durum: document.getElementById(`d-durum-${o + 1}`),
     }));
     this.sureEl = document.getElementById("d-sure");
+    this.sureYazilar = [1, 2].map((n) => document.getElementById(`d-sure-yazi-${n}`));
     this.siraEl = document.getElementById("d-sira");
 
     this._pointer = this._pointer.bind(this);
@@ -51,7 +56,7 @@ export class Duello {
   }
 
   baslat() {
-    this.el.forEach((e, o) => { e.ad.textContent = this.adlar[o]; e.puan.textContent = "0"; });
+    this.el.forEach((e, o) => { e.ad.textContent = this.adlar[o]; puanYaz(e.puan, 0, true); });
     this._yonelim();
     this.ekran.addEventListener("pointerdown", this._pointer);
     document.addEventListener("keydown", this._tus);
@@ -67,12 +72,17 @@ export class Duello {
     window.removeEventListener("resize", this._yonelim);
   }
 
+  devam() {
+    if (this.zamanlayici) this.zamanlayici.son = performance.now();
+  }
+
   _yonelim() {
     this.ekran.classList.toggle("cevir", ayarlar_().duelloCevir);
   }
 
   _soruGoster() {
     const s = this.sorular[this.indeks];
+    if (this.indeks > 0) for (const e of this.el) soruGecisi([e.soru, e.sec]);
     this.secim = [null, null];
     this.sira = [];
     this.cozuldu = false;
@@ -106,15 +116,11 @@ export class Duello {
     this.zamanlayici?.durdur();
     this.zamanlayici = new Zamanlayici(
       this.sure,
-      (kalan, oran) => {
-        this.sureEl.style.transform = `scaleX(${oran})`;
-        this.sureEl.classList.toggle("az", kalan <= 5);
-      },
+      (kalan, oran) => sureYaz(this.sureEl, this.sureYazilar, kalan, oran),
       () => this._coz(true),
     );
     zamanlayiciKaydet(this.zamanlayici);
-    this.sureEl.style.transform = "scaleX(1)";
-    this.sureEl.classList.remove("az");
+    sureYaz(this.sureEl, this.sureYazilar, this.sure, 1);
     this.zamanlayici.baslat();
   }
 
@@ -165,6 +171,7 @@ export class Duello {
     this.el.forEach((e, o) => {
       const secilen = this.secim[o];
       const dogruMu = secilen === s.dogru;
+      this.kayit[o].push({ soru: s, dogruMu });
       [...e.sec.children].forEach((b) => {
         const i = Number(b.dataset.indeks);
         b.disabled = true;
@@ -177,7 +184,7 @@ export class Duello {
         const kazanc = o === ilk ? taban + Math.round(taban * ILK_BONUS) : taban;
         this.puan[o] += kazanc;
         this.dogru[o] += 1;
-        e.puan.textContent = String(this.puan[o]);
+        puanYaz(e.puan, this.puan[o]);
         this.yarilar[o].classList.add("kazandi");
         e.durum.textContent = o === ilk ? `Doğru ve ilk sen! +${kazanc}` : `Doğru! +${kazanc}`;
       } else {
@@ -186,6 +193,7 @@ export class Duello {
       }
     });
 
+    if (!biriBildi) this.bos += 1;
     if (biriBildi) { Ses.dogru(); titret(30); }
     else if (sureDoldu) Ses.sureBitti();
     else { Ses.yanlis(); titret([40, 40, 40]); }
@@ -204,6 +212,8 @@ export class Duello {
       adlar: this.adlar,
       puan: this.puan.slice(),
       dogru: this.dogru.slice(),
+      bos: this.bos,
+      kayit: this.kayit,
       toplam: this.sorular.length,
       sorular: this.sorular,
     });
